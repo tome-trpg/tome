@@ -66,14 +66,16 @@ depends-on: [ADR-0016, ADR-0039, ADR-0043, ADR-0064, ADR-0068, ADR-0077, ADR-008
     * 除了沒有人工讀的那兩個 crate，Windows 不過的都是沒有 copyleft 的授權；copyleft 只有 Linux 的 libheif 與 libde265。
 
 11. **原生套件的審查**（第 3 項）：
-    * 兩個平台的套件都通過 `npm audit signatures`。provenance 記的建置是 `xberg-io/xberg` 的 `.github/workflows/publish.yaml`、`refs/tags/v1.5.4`、commit `91e44fc`，兩個平台相同。
+    * 兩個平台的套件都通過 `npm audit signatures`。provenance 記的建置是 `xberg-io/xberg` 的 `.github/workflows/publish.yaml`、`refs/tags/v1.5.4`、commit `91e44fc3565cd9b0c908237bdcae3e86b3916973`，兩個平台相同。
+    * **provenance 的 commit 跟現在的 `v1.5.4` tag 不一致**：npm 套件是 2026-11-25 從 `91e44fc`（`chore(release): 1.5.4`）建的；tag 在 2026-11-26 被往前移到 `4f230f104646366d77df39442093390af0f477b3`（`chore(swift): update Package.swift with checksum for v1.5.4`），兩者只差 `Package.swift` 一個檔（GitHub compare API，2026-11-29）。審查與 `cargo tree` 都用 provenance 的 commit，不用 tag。之後要採用時，tag 會被移動這件事也要算進去：釘版本要釘 commit 或套件的 integrity，不能只看 tag。
     * Windows 套件：`xberg-node.win32-x64-msvc.node`、`onnxruntime.dll`、`onnxruntime_providers_shared.dll`、`LICENSE`、`README.md`、`THIRD_PARTY_LICENSES.md`、`package.json`。
     * Linux 套件：`xberg-node.linux-x64-gnu.node`、`libonnxruntime.so.1`、`libheif.so.1`、`libde265.so.0`、`libaom.so.3`、Tesseract 與 Leptonica 的授權檔、`LICENSE`、`THIRD_PARTY_LICENSES.md`、`package.json`。
     * Linux 的 crate 清單有 `xberg-pdfium-render`，但套件沒有附 PDFium 的函式庫，要執行時才載入。離線實測要看它會不會在執行時下載。
 
 **看到結果之後的決定**（維護者 2026-11-29）
 
-12. **修改第 2 項：授權改用 ADR-0016 第 2 項對獨立行程引擎的規則判，評估繼續。**AGPL、GPL、非商業、OpenRAIL 類的元件不收；其他授權照收。第 10 項的 LC-1 結果照留，當作紀錄。
+12. **修改第 2 項：授權改用 ADR-0016 第 2 項對獨立行程引擎的規則判，評估繼續。**AGPL、GPL、非商業、OpenRAIL 類的元件不收；白名單外的寬鬆授權記錄下來，不擋評估。第 10 項的 LC-1 結果照留，當作紀錄。
+    * 維護者 2026-11-29 在問題介面選了「改用引擎規則續評 (建議)」，在 Manager session 裡也選了「用引擎規則繼續 (建議)」。後續兩題選了「兩個平台照評，採用時再定 (Recommended)」與「ADR-0144 第 12 項 (Recommended)」。
     * 理由：LC-1 的白名單管的是主程式同一個行程的相依（ADR-0016 第 1 項）。Docling 的環境本來就帶著聲明過的專有元件 Intel oneMKL（ADR-0087），引擎從來沒有用 LC-1 的白名單判過。
     * **LGPL 留到採用時決定**：Linux 套件的 libheif 與 libde265 是 LGPL-3.0-or-later，ADR-0016 第 2 項沒有寫明 LGPL 算不算「GPL 類」。評估照樣跑兩個平台：評估不散布 Xberg（TOME 不發佈，ADR-0143；套件從 Xberg 自己的 npm 安裝），Linux runner 上的離線實測也最確實。
     * 沒有 SPDX 授權欄位的 `model2vec-rs` 0.5.0 與 `nom-exif` 3.8.0，人工讀過授權檔（docs.rs 上該版本的原始碼），兩個都是 MIT。
