@@ -423,17 +423,24 @@ jobs:
           done
 
       # 跟 tests/engine/docling.test.ts 同樣的檢查。Docling 也跑一次，確認基準在這台 runner 上通過。
+      # 每組用全新的工作區：同一份 PDF 再 add 一次，TOME 會沿用已經登記的書名，測試就找不到自己的書。
+      # 失敗訊息只有合成 PDF 的文字，照樣傳上去給人看。
       - name: Run the forged PDF checks
         run: |
           for engine in docling xberg xberg-pp; do
+            fresh="$OUT/forge-$engine"
             layout=""; [ "$engine" = xberg-pp ] && layout=pp_doc_layout_v_3
-            TOME_EVAL_HOME="$OUT/$engine" TOME_XBERG_LAYOUT="$layout" npx --no-install vitest run tests/evals/xberg-forge.test.ts \
+            source=evals/xberg; [ "$engine" = docling ] && source=docling
+            TOME_HOME="$fresh" node src/cli/main.ts init > /dev/null
+            TOME_HOME="$fresh" TOME_XBERG_LAYOUT="$layout" node src/cli/main.ts engine add "$source" > /dev/null
+            TOME_EVAL_HOME="$fresh" TOME_XBERG_LAYOUT="$layout" npx --no-install vitest run tests/evals/xberg-forge.test.ts \
               --reporter=json --outputFile="$OUT/forge-$engine.json" > /dev/null 2>&1 || true
             node -e '
               const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-              const tests = r.testResults.flatMap((f) => f.assertionResults.map((a) => ({ title: a.title, status: a.status })));
+              const tests = r.testResults.flatMap((f) => f.assertionResults.map((a) => ({
+                title: a.title, status: a.status, failure: (a.failureMessages ?? []).join("\n").split("\n").slice(0, 12).join("\n") })));
               process.stdout.write(JSON.stringify(tests, null, 2) + "\n");' "$OUT/forge-$engine.json" > "xberg-eval/forge-$engine.json"
-            echo "$engine $(tr -d '\n ' < "xberg-eval/forge-$engine.json")"
+            echo "$engine $(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).map((t) => t.status).join(" "))' "xberg-eval/forge-$engine.json")"
           done
 
       # 同一份 ORC 直接跑轉接器兩次，比 source 頁的雜湊。轉接器的 stderr 只有計數：跨頁的節點、估的框。
