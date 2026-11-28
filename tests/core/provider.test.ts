@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import {
   findModel,
+  listProviders,
   loadProvider,
   priceFinding,
   priceFor,
@@ -116,6 +117,14 @@ describe('retentionDays (ADR-0145)', () => {
     expect(retentionDays(bare, 'realtime', [model('claude-sonnet-5-5')])).toBeNull();
     expect(retentionDays(bare, 'realtime', [model('claude-fable-5-2')])).toBe(30);
     expect(retentionDays(bare, 'batch', [model('claude-sonnet-5-5')])).toBe(29);
+  });
+
+  it('lists retention_days only on the models that require some', () => {
+    const [listed] = listProviders(new Date('2026-11-29T00:00:00Z')).data.providers;
+    const byId = new Map((listed?.models ?? []).map((item) => [item.id, item]));
+    expect(byId.get('claude-fable-5-2')?.retention_days).toBe(30);
+    expect(Object.keys(byId.get('claude-sonnet-5-5') ?? {})).not.toContain('retention_days');
+    expect(Object.keys(byId.get('claude-haiku-5-5') ?? {})).not.toContain('retention_days');
   });
 
   it('lists the batch days alone when real-time mode has none', () => {

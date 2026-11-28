@@ -74,6 +74,16 @@ describe('tome provider list (ADR-0106)', () => {
     });
   });
 
+  it('gives every line as information, so the list never fails', async () => {
+    const { output } = await list();
+    const lines = output.findings.filter(({ code }) => code !== 'prices.ok');
+    expect(lines.length).toBeGreaterThan(profile.models.length);
+    expect(lines.every(({ level }) => level === 'info')).toBe(true);
+    for (const code of ['provider.listed', 'provider.retention', 'provider.model', 'provider.long_prompt', 'provider.model_retention']) {
+      expect(lines.some((item) => item.code === code)).toBe(true);
+    }
+  });
+
   it('says right after each Fable model that the provider requires 30 days, and nothing for the others', async () => {
     const { output } = await list();
     const lines = messages(output);

@@ -482,7 +482,22 @@ describe('lintPack', () => {
     it('treats an empty notice as missing', async () => {
       const { home, location } = sampleCopy();
       writeFileSync(join(location.dir, 'NOTICE'), '  \n');
-      expect(failures(await lintPack(home, location, { public: true, targetLang: 'zh-TW' }))).toEqual(['pack.missing_file']);
+      const findings = await lintPack(home, location, { public: true, targetLang: 'zh-TW' });
+      expect(failures(findings)).toEqual(['pack.missing_file']);
+      expect(findings.find((item) => item.code === 'pack.missing_file')?.params).toEqual({ file: 'NOTICE' });
+    });
+
+    it('fails a pack that leaves a required notice out', async () => {
+      const { home, location } = orcPack('ORC Notice\nNone.\n');
+      const findings = await lintPack(home, location, { public: true, targetLang: 'zh-TW' });
+      const missing = findings.filter((item) => item.code === 'pack.missing_notice');
+      expect(missing.map(({ level }) => level)).toEqual(['fail', 'fail', 'fail']);
+    });
+
+    it('counts a space between two words, even though runs of spaces and line breaks do not count', async () => {
+      const sections = '\nReserved Material Notice\nNone.\n\nExpressly Designated Licensed Material\nAll of it.\n';
+      const runTogether = ORC_NOTICE.replace('located at', 'locatedat');
+      expect(await missing(`ORC Notice\n${runTogether}\n${sections}`)).toEqual([ORC_NOTICE]);
     });
   });
 
