@@ -1,5 +1,5 @@
 ---
-status: active
+status: archived
 date: 2026-11-29
 type: feature
 wave: 56
@@ -45,7 +45,15 @@ protectedFiles:
   - stryker.config.mjs
   - tools/**
   - vitest.config.ts
+integrity: sha256-e9c545e6950bc637daeafcf32bdc8a071fcf8a6486d773c4fc2173ef31c7ab04
 ---
+
+<!-- spec-brief:banner -->
+> **Archived 2026-11-29.**
+> Merged in pull request [#109](https://github.com/tome-trpg/tome/pull/109).
+> Recorded at commit `a801024`: 32 files changed, +899 −105.
+> The body below describes the tree before execution and is not maintained.
+<!-- /spec-brief:banner -->
 
 # 049 — 公開 repo 的文件與聲明
 
