@@ -24,6 +24,7 @@
 
 * 使用 `npx` 時，請寫出完整的套件名稱並加上 `--no-install`，例如 `npx --no-install @spec-family/spec-guard`。
 * `node src/cli/main.ts` 不需建置即可執行 CLI。
+* 儲存庫的 Claude Code 設定（`.claude/settings.json`）會以 spec-harness 檢查每一次寫入，檢查程式從 `node_modules` 啟動。剛複製的儲存庫與新建的 git worktree，請先執行 `npm ci --ignore-scripts`。尚未安裝時，Claude Code 2.1.295 以上的版本會擋下寫入（[ADR-0142](docs/adr/0142-guard-block-on-failure.md)）。
 * 測試一律使用合成文字。會存取實際憑證庫的測試預設不執行，執行時必須使用假金鑰。
 * 變異測試（Stryker）只在 GitHub Actions 的 `mutation` 工作流程執行，每週排程一次，也可以手動觸發，請勿在本機執行。它會占用所有 CPU，執行時間也很長。設定檔是 `stryker.config.mjs`，各模組的報告會上傳為工作流程的成品（[ADR-0110](docs/adr/0110-mutation-testing-decisions.md)）。
 

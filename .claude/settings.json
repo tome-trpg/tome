@@ -12,7 +12,8 @@
               "hook",
               "claude"
             ],
-            "timeout": 60
+            "timeout": 60,
+            "onFailure": "block"
           }
         ]
       }
@@ -29,7 +30,8 @@
               "hook",
               "claude"
             ],
-            "timeout": 60
+            "timeout": 60,
+            "onFailure": "block"
           }
         ]
       }
@@ -45,7 +47,8 @@
               "hook",
               "claude"
             ],
-            "timeout": 60
+            "timeout": 60,
+            "onFailure": "block"
           }
         ]
       }
