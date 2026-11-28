@@ -14,23 +14,48 @@ import { fileURLToPath } from 'node:url';
 export const ENGINE = 'xberg';
 const LICENSE = { code: 'MIT', weights: 'Apache-2.0 AND MIT' };
 
+/**
+ * 版面模型。預設 RT-DETR；評估在 runner 的公開素材上另跑一組 PP-DocLayoutV3（ADR-0144 第 6 項），
+ * 用環境變數 `TOME_XBERG_LAYOUT=pp_doc_layout_v_3` 切換。Node 綁定的型別定義只列 `rt_detr`，
+ * 執行期的列舉另有 `pp_doc_layout_v_3`。
+ */
+export type LayoutModel = 'rt_detr' | 'pp_doc_layout_v_3';
+
+export function layoutModel(env: NodeJS.ProcessEnv = process.env): LayoutModel {
+  return env['TOME_XBERG_LAYOUT'] === 'pp_doc_layout_v_3' ? 'pp_doc_layout_v_3' : 'rt_detr';
+}
+
 /** Xberg 1.5.4 的 `layout/model_manager.rs` 釘的模型。路徑是 Xberg 先找的 `$XBERG_CACHE_DIR/layout/<類型>/<檔名>`。 */
 export const MODELS = [
   {
     type: 'rtdetr',
+    use: 'rt_detr',
     file: 'model.onnx',
     url: 'https://huggingface.co/xberg-io/layout-models/resolve/c6bf493e2f7b0b9a29a5870da9880c14e20ff0a3/rtdetr/model.onnx',
     sha256: '3bf2fb0ee6df87435b7ae47f0f3930ec3dc97ec56fd824acc6d57bc7a6b89ef2',
     size: 169_089_059,
   },
   {
+    type: 'pp_doclayout_v3',
+    use: 'pp_doc_layout_v_3',
+    file: 'pp_doclayout_v3.onnx',
+    url: 'https://huggingface.co/xberg-io/layout-models/resolve/a0c2d342e16a2d892782f9ea2fb54619b76a9186/pp_doclayout_v3/model.onnx',
+    sha256: '45bf71750b00739a41fc209f132eb104a4d6b5bb29483c9078164d8b87cf28ba',
+    size: 130_502_049,
+  },
+  {
     type: 'tatr',
+    use: 'all',
     file: 'tatr.onnx',
     url: 'https://huggingface.co/xberg-io/layout-models/resolve/c6bf493e2f7b0b9a29a5870da9880c14e20ff0a3/tatr/model.onnx',
     sha256: 'c11f4033da75e9c4d41c403ef356e89caa0a37a7d111b55461e7d5ba856bb6b6',
     size: 30_158_413,
   },
 ] as const;
+
+export function modelsFor(layout: LayoutModel): readonly (typeof MODELS)[number][] {
+  return MODELS.filter(({ use }) => use === 'all' || use === layout);
+}
 
 /** Xberg 文件結構的節點類型對到核心角色。沒列到的有字就當段落，內容不能不見。遊戲概念不在這裡（ADR-0023）。 */
 const ROLES: Readonly<Record<string, string>> = {
@@ -276,10 +301,14 @@ export function modelPath(data: string, model: (typeof MODELS)[number]): string 
   return join(data, 'xberg', 'layout', model.type, model.file);
 }
 
-/** 模型都在、大小與 SHA-256 都對才算。回傳缺的或不對的模型類型。 */
-export async function missingModels(data: string): Promise<string[]> {
+/**
+ * 模型都在、大小與 SHA-256 都對才算。回傳缺的或不對的模型類型。
+ * 一定要先驗：模型不在、又設了 `HF_HUB_OFFLINE` 時，Xberg 1.5.4 會跳過版面模型照樣跑完，不報錯
+ * （2026-11-29 在筆電上用空的快取試過）。
+ */
+export async function missingModels(data: string, layout: LayoutModel = layoutModel()): Promise<string[]> {
   const missing: string[] = [];
-  for (const model of MODELS) {
+  for (const model of modelsFor(layout)) {
     const path = modelPath(data, model);
     try {
       if (statSync(path).size !== model.size || (await fileSha256(path)) !== model.sha256) missing.push(model.type);
@@ -292,9 +321,10 @@ export async function missingModels(data: string): Promise<string[]> {
 
 /** 安裝時下載權重，這是唯一連網的時候（tome-engine/1 的 prepare）。下載後驗大小與 SHA-256。 */
 async function prepare(data: string): Promise<void> {
-  for (const model of MODELS) {
+  const layout = layoutModel();
+  for (const model of modelsFor(layout)) {
     const path = modelPath(data, model);
-    if ((await missingModels(data)).includes(model.type) === false) continue;
+    if ((await missingModels(data, layout)).includes(model.type) === false) continue;
     mkdirSync(dirname(path), { recursive: true });
     const response = await fetch(model.url);
     if (!response.ok) throw new Error(`download of ${model.type} failed: ${String(response.status)}`);
@@ -317,25 +347,27 @@ function xbergVersion(): string {
 }
 
 /**
- * Xberg 的設定：只解析 PDF，關掉 OCR 與快取，每頁都跑版面模型（RT-DETR）與表格模型（TATR）。
+ * Xberg 的設定：只解析 PDF，關掉 OCR 與快取，每頁都跑版面模型與表格模型（TATR）。
  * 頁首、頁尾、註腳、浮水印與每頁重複的文字都要留著：Xberg 預設會拿掉它們，但字元守恆看的是整頁（S-14），
  * 頁首頁尾由 Xberg 的內容層標成 `furniture`，組裝時照樣認得出來。
  */
-export const XBERG_CONFIG = {
-  disableOcr: true,
-  useCache: false,
-  includeDocumentStructure: true,
-  outputFormat: 'markdown',
-  layout: { model: 'rt_detr', tableModel: 'tatr' },
-  contentFilter: {
-    includeHeaders: true,
-    includeFooters: true,
-    includeFootnotes: true,
-    includeWatermarks: true,
-    stripRepeatingText: false,
-  },
-  pdfOptions: { extractTables: true, extractImages: false, extractAnnotations: false, extractFormFields: false },
-} as const;
+export function xbergConfig(layout: LayoutModel = layoutModel()) {
+  return {
+    disableOcr: true,
+    useCache: false,
+    includeDocumentStructure: true,
+    outputFormat: 'markdown',
+    layout: { model: layout, tableModel: 'tatr' },
+    contentFilter: {
+      includeHeaders: true,
+      includeFooters: true,
+      includeFootnotes: true,
+      includeWatermarks: true,
+      stripRepeatingText: false,
+    },
+    pdfOptions: { extractTables: true, extractImages: false, extractAnnotations: false, extractFormFields: false },
+  } as const;
+}
 
 interface XbergResult {
   readonly results?: readonly {
@@ -365,7 +397,7 @@ async function run(manifest: Manifest, say: (event: object) => void): Promise<nu
   try {
     const result = await xberg.extractWithLayoutPages(
       { kind: 'bytes', bytes: readFileSync(manifest.pdf), mimeType: 'application/pdf', filename: 'book.pdf' },
-      XBERG_CONFIG,
+      xbergConfig(),
       manifest.pages.map((page) => page + 1),
     );
     const document = result.results?.[0];

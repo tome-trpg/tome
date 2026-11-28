@@ -329,3 +329,163 @@ jobs:
           name: xberg-eval-offline-windows
           path: xberg-eval/
           retention-days: 30
+
+  # 第三關：量測（ADR-0144 第 8 項）。兩個離線實測都通過才跑。同一台 runner、同一批公開素材，三組設定：
+  # Docling 2.140.0（基準）、Xberg 加 RT-DETR、Xberg 加 PP-DocLayoutV3（第 6 項的參考組）。只上傳數字。
+  measure:
+    needs: [offline-linux, offline-windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: '0.13.5'
+          enable-cache: false
+
+      - name: Install
+        run: |
+          npm ci --ignore-scripts
+          npm ci --ignore-scripts --prefix evals/xberg
+          [ -x /usr/bin/time ] || { sudo apt-get update -q && sudo apt-get install -y -q time; }
+          echo "OUT=$RUNNER_TEMP/measure" >> "$GITHUB_ENV"
+
+      # 檔名與網址跟 SOURCES.yaml 的 brp-orc-content、orc-license 相同；大小或雜湊不對就停。
+      - name: Get the materials
+        run: |
+          mkdir -p "$OUT/public" xberg-eval
+          node evals/xberg/forge.ts "$OUT/pdf" blocks layout
+          curl -sSfL --retry 3 -o "$OUT/public/BasicRoleplaying-ORC-Content-Document.pdf" \
+            https://www.chaosium.com/content/orclicense/BasicRoleplaying-ORC-Content-Document.pdf
+          curl -sSfL --retry 3 -o "$OUT/public/ORC_LicenseFINAL.pdf" https://downloads.paizo.com/ORC_LicenseFINAL.pdf
+          node tools/verify-public.ts "$OUT/public" brp-orc-content orc-license
+
+      - name: Install the engines in their own workspaces
+        run: |
+          setup() {
+            local home="$OUT/$1"; shift
+            TOME_HOME="$home" node src/cli/main.ts init > /dev/null
+            TOME_HOME="$home" node src/cli/main.ts engine add "$@"
+            printf 'translator_model: claude-sonnet-5-5\n' >> "$home/tome.yaml"
+          }
+          setup docling docling
+          setup xberg evals/xberg
+          TOME_XBERG_LAYOUT=pp_doc_layout_v_3 setup xberg-pp evals/xberg
+
+      # 牆鐘時間與峰值 RSS 用 GNU time 量整個 tome extract：含啟動與載入模型，RSS 是 TOME 與引擎裡較大的那個。
+      - name: Parse every PDF with each setup
+        run: |
+          for engine in docling xberg xberg-pp; do
+            home="$OUT/$engine"
+            layout=""; [ "$engine" = xberg-pp ] && layout=pp_doc_layout_v_3
+            for book in forge-blocks forge-layout brp license; do
+              system=""
+              case "$book" in
+                forge-blocks) pdf="$OUT/pdf/blocks.pdf" ;;
+                forge-layout) pdf="$OUT/pdf/layout.pdf" ;;
+                brp) pdf="$OUT/public/BasicRoleplaying-ORC-Content-Document.pdf"; system="--system d100-orc" ;;
+                license) pdf="$OUT/public/ORC_LicenseFINAL.pdf" ;;
+              esac
+              TOME_HOME="$home" node src/cli/main.ts add "$pdf" --as "$book" $system --json > /dev/null
+              TOME_HOME="$home" TOME_XBERG_LAYOUT="$layout" /usr/bin/time -v -o "xberg-eval/time-$engine-$book.txt" \
+                node src/cli/main.ts extract "$book" --json > "$OUT/extract-$engine-$book.json" || true
+              echo "$engine $book $(grep -E 'Elapsed|Maximum resident' "xberg-eval/time-$engine-$book.txt" | tr -s ' ' | tr '\n' ' ')"
+            done
+          done
+
+      # 估價不連網。只留 --json 的 data。第 11 章是 Creatures（第 262 到 303 頁）。
+      - name: Measure H-15 and compare each setup with Docling
+        run: |
+          data() { node -e "process.stdout.write(JSON.stringify(JSON.parse(require('fs').readFileSync(0, 'utf8')).data, null, 2) + '\n')"; }
+          for engine in docling xberg xberg-pp; do
+            home="$OUT/$engine"
+            # 量不出來也要把其他數字傳上去，失敗記成 error，不讓這一步中斷。
+            TOME_HOME="$home" node src/cli/main.ts estimate brp --json | data > "xberg-eval/estimate-$engine-whole.json" \
+              || echo '{"error":"estimate failed"}' > "xberg-eval/estimate-$engine-whole.json"
+            TOME_HOME="$home" node src/cli/main.ts estimate brp --chapters 11 --json | data > "xberg-eval/estimate-$engine-creatures.json" \
+              || echo '{"error":"estimate failed"}' > "xberg-eval/estimate-$engine-creatures.json"
+            node tools/h15.ts "$home" brp 262 303 > "xberg-eval/h15-$engine.json" \
+              || echo '{"error":"h15 failed"}' > "xberg-eval/h15-$engine.json"
+          done
+          for engine in xberg xberg-pp; do
+            for book in forge-blocks forge-layout brp license; do
+              node evals/xberg/compare.ts "$OUT/docling/books/$book/ir/document.json" "$OUT/$engine/books/$book/ir/document.json" \
+                > "xberg-eval/compare-$engine-$book.json" || true
+            done
+          done
+
+      # 跟 tests/engine/docling.test.ts 同樣的檢查。Docling 也跑一次，確認基準在這台 runner 上通過。
+      - name: Run the forged PDF checks
+        run: |
+          for engine in docling xberg xberg-pp; do
+            layout=""; [ "$engine" = xberg-pp ] && layout=pp_doc_layout_v_3
+            TOME_EVAL_HOME="$OUT/$engine" TOME_XBERG_LAYOUT="$layout" npx --no-install vitest run tests/evals/xberg-forge.test.ts \
+              --reporter=json --outputFile="$OUT/forge-$engine.json" > /dev/null 2>&1 || true
+            node -e '
+              const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+              const tests = r.testResults.flatMap((f) => f.assertionResults.map((a) => ({ title: a.title, status: a.status })));
+              process.stdout.write(JSON.stringify(tests, null, 2) + "\n");' "$OUT/forge-$engine.json" > "xberg-eval/forge-$engine.json"
+            echo "$engine $(tr -d '\n ' < "xberg-eval/forge-$engine.json")"
+          done
+
+      # 同一份 ORC 直接跑轉接器兩次，比 source 頁的雜湊。轉接器的 stderr 只有計數：跨頁的節點、估的框。
+      - name: Check that two runs give the same pages
+        run: |
+          home="$OUT/xberg"
+          node -e '
+            const fs = require("fs"); const crypto = require("crypto");
+            const [pdf, data, base] = process.argv.slice(1);
+            const pdf_sha256 = crypto.createHash("sha256").update(fs.readFileSync(pdf)).digest("hex");
+            for (const run of [1, 2]) {
+              const out = `${base}/repro-${run}`; fs.mkdirSync(out, { recursive: true });
+              fs.writeFileSync(`${base}/repro-${run}.json`, JSON.stringify({ schema: "tome-engine/1", pdf, pdf_sha256,
+                pages: Array.from({ length: 303 }, (_, i) => i), output_dir: out, data_dir: data, source_lang: "en",
+                config_hash: "0".repeat(64), options: { device: "cpu" } }));
+            }' "$OUT/public/BasicRoleplaying-ORC-Content-Document.pdf" "$home/engines/xberg/data" "$OUT"
+          for run in 1 2; do
+            HF_HUB_OFFLINE=1 node "$home/engines/xberg/main.ts" --manifest "$OUT/repro-$run.json" > /dev/null 2> "$OUT/repro-$run.err" || true
+          done
+          node -e '
+            const fs = require("fs"); const crypto = require("crypto");
+            const [a, b] = process.argv.slice(1);
+            const files = fs.readdirSync(a).filter((f) => /^p\d{4}\.json$/.test(f)).sort();
+            const hash = (p) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
+            const differing = files.filter((f) => !fs.existsSync(`${b}/${f}`) || hash(`${a}/${f}`) !== hash(`${b}/${f}`)).length;
+            process.stdout.write(JSON.stringify({ pages: files.length, differing }) + "\n");' "$OUT/repro-1" "$OUT/repro-2" \
+            > xberg-eval/repro-brp.json
+          cat "$OUT/repro-1.err" "$OUT/repro-2.err" > xberg-eval/adapter-stats-brp.txt
+          cat xberg-eval/repro-brp.json xberg-eval/adapter-stats-brp.txt
+
+      - name: Summarize
+        run: |
+          node -e '
+            const fs = require("fs");
+            const read = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } };
+            const time = (p) => { try { const t = fs.readFileSync(p, "utf8");
+              const wall = /Elapsed \(wall clock\) time \(h:mm:ss or m:ss\): ([\d:.]+)/.exec(t)?.[1] ?? "";
+              const parts = wall.split(":").map(Number); const seconds = parts.reduce((s, v) => s * 60 + v, 0);
+              const rss = Number(/Maximum resident set size \(kbytes\): (\d+)/.exec(t)?.[1] ?? 0);
+              return { seconds, max_rss_mb: Math.round(rss / 1024) }; } catch { return null; } };
+            const out = {};
+            for (const engine of ["docling", "xberg", "xberg-pp"]) {
+              out[engine] = { h15: read(`xberg-eval/h15-${engine}.json`), time: {} };
+              for (const book of ["forge-blocks", "forge-layout", "brp", "license"]) out[engine].time[book] = time(`xberg-eval/time-${engine}-${book}.txt`);
+            }
+            fs.writeFileSync("xberg-eval/summary.json", JSON.stringify(out, null, 2) + "\n");
+            console.log(JSON.stringify(out));'
+
+      - name: Upload the results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xberg-eval-measure
+          path: xberg-eval/
+          retention-days: 30
