@@ -1,0 +1,112 @@
+# 回合 055 的 Xberg 評估（docs/adr/0144-xberg-engine-evaluation.md，brief 055）。
+# 第一關是授權：列出 Xberg 的 Node 版在 Linux 與 Windows 實際編進去的 Rust crate 與隨附元件，
+# 照 LC-1 嚴格判（ADR-0016、ADR-0043，判法同 tools/check-licenses.ts）。不過就停在這一關。
+# 只上傳公開軟體的名稱、版本與授權，不碰任何書。不呼叫 LLM，也不放金鑰。
+name: xberg-eval
+
+on:
+  workflow_dispatch:
+  # 暫時的：手動觸發的 workflow 要先在預設分支上才能 dispatch（API 回 404），比照 ADR-0136 第 13 項，
+  # PR 上暫時加這個觸發、路徑只過濾這個檔。量完，下一個 commit 拿掉。
+  pull_request:
+    paths:
+      - '.github/workflows/xberg-eval.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  licenses:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      # 釘在 commit，旁邊註明標籤：標籤被移動就是進入這條流程的路。
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Install
+        run: |
+          npm ci --ignore-scripts
+          echo "OUT=$RUNNER_TEMP/xberg" >> "$GITHUB_ENV"
+
+      # 兩個平台的套件各裝一次，各驗一次 npm 的簽章與 provenance。版本照 evals/xberg 的鎖定檔。
+      - name: Install the evaluated Xberg for each platform and check its signatures
+        run: |
+          mkdir -p "$OUT"
+          for platform in linux:x64:glibc win32:x64:; do
+            IFS=: read -r os cpu libc <<< "$platform"
+            rm -rf evals/xberg/node_modules
+            npm ci --ignore-scripts --prefix evals/xberg --os="$os" --cpu="$cpu" ${libc:+--libc="$libc"}
+            npm audit signatures --prefix evals/xberg
+            mkdir -p "$OUT/npm-$os"
+            cp -R evals/xberg/node_modules/@xberg-io/. "$OUT/npm-$os/"
+          done
+          ls -l "$OUT"/npm-*/*
+
+      # 原始碼取 npm 套件 provenance 記的 commit，不看 tag：v1.5.4 的 tag 在發佈之後被往前移過一個 commit。
+      # 兩個平台的套件要是同一個 commit 建的。
+      - name: Fetch the Xberg source the packages were built from
+        run: |
+          version=$(node -p "require('./evals/xberg/package.json').dependencies['@xberg-io/xberg']")
+          for pkg in xberg-linux-x64-gnu xberg-win32-x64-msvc; do
+            curl -sSfL --retry 3 -o "$OUT/attestations-$pkg.json" \
+              "https://registry.npmjs.org/-/npm/v1/attestations/@xberg-io%2f$pkg@$version"
+          done
+          commit=$(node evals/xberg/licenses.ts provenance "$OUT/attestations-xberg-linux-x64-gnu.json")
+          other=$(node evals/xberg/licenses.ts provenance "$OUT/attestations-xberg-win32-x64-msvc.json")
+          test "$commit" = "$other"
+          echo "COMMIT=$commit" >> "$GITHUB_ENV"
+          git init -q "$OUT/src"
+          git -C "$OUT/src" fetch -q --depth 1 https://github.com/xberg-io/xberg "$commit"
+          git -C "$OUT/src" checkout -q FETCH_HEAD
+          test "$(git -C "$OUT/src" rev-parse HEAD)" = "$commit"
+          echo "xberg $version from $commit"
+
+      # 只解析相依，不建置。連進二進位檔的是 normal 邊、不含 proc-macro；建置時才用的另外算。
+      # 工具鏈照 Xberg 的 rust-toolchain.toml，只裝最小的組合。
+      - name: List the crates each Node package is built from
+        run: |
+          cd "$OUT/src"
+          toolchain=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$toolchain" --profile minimal
+          for target in x86_64-unknown-linux-gnu x86_64-pc-windows-msvc; do
+            cargo +"$toolchain" tree --locked -p xberg-node --target "$target" -e normal,no-proc-macro \
+              --prefix none --format '{p}|{l}' > "$OUT/linked-$target.txt"
+            cargo +"$toolchain" tree --locked -p xberg-node --target "$target" -e normal,build \
+              --prefix none --format '{p}|{l}' > "$OUT/all-$target.txt"
+            wc -l "$OUT/linked-$target.txt" "$OUT/all-$target.txt"
+          done
+
+      - name: Judge them against LC-1
+        run: |
+          mkdir -p xberg-eval
+          assets="$OUT/src/crates/xberg-native-pdf/src/fonts/assets"
+          node evals/xberg/licenses.ts judge --platform linux-x64-gnu --commit "$COMMIT" \
+            --linked "$OUT/linked-x86_64-unknown-linux-gnu.txt" --all "$OUT/all-x86_64-unknown-linux-gnu.txt" \
+            --package "$OUT/npm-linux/xberg-linux-x64-gnu" --assets "$assets" \
+            > xberg-eval/licenses-linux-x64-gnu.json
+          node evals/xberg/licenses.ts judge --platform win32-x64-msvc --commit "$COMMIT" \
+            --linked "$OUT/linked-x86_64-pc-windows-msvc.txt" --all "$OUT/all-x86_64-pc-windows-msvc.txt" \
+            --package "$OUT/npm-win32/xberg-win32-x64-msvc" --assets "$assets" \
+            > xberg-eval/licenses-win32-x64-msvc.json
+          cp "$OUT"/linked-*.txt "$OUT"/all-*.txt xberg-eval/
+          node -e '
+            for (const file of process.argv.slice(1)) {
+              const r = JSON.parse(require("fs").readFileSync(file, "utf8"));
+              console.log(r.platform, r.verdict, "linked", r.crates.linked, "build", r.crates.build, "violations", r.violations.length);
+              for (const v of r.violations) console.log("  ", v.scope, `${v.name}@${v.version}`, v.license);
+            }' xberg-eval/licenses-*.json
+
+      - name: Upload the results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xberg-eval-licenses
+          path: xberg-eval/
+          retention-days: 30
