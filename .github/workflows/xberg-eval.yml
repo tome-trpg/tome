@@ -5,13 +5,9 @@
 # 只上傳公開軟體的名稱、版本與授權，不碰任何書。不呼叫 LLM，也不放金鑰。
 name: xberg-eval
 
+# 只能手動觸發。量測時暫時加的 PR 觸發已經拿掉（ADR-0136 第 13 項的前例、ADR-0144 第 7 項）。
 on:
   workflow_dispatch:
-  # 暫時的：手動觸發的 workflow 要先在預設分支上才能 dispatch（API 回 404），比照 ADR-0136 第 13 項，
-  # PR 上暫時加這個觸發、路徑只過濾這個檔。量完，下一個 commit 拿掉。
-  pull_request:
-    paths:
-      - '.github/workflows/xberg-eval.yml'
 
 permissions:
   contents: read

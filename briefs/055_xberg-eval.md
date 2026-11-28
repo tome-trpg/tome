@@ -72,18 +72,19 @@ protectedFiles:
 
 ## Invariants
 
-- [ ] `npm run spec`、`npm run typecheck`、`npm test`、`npm run licenses` 在本機都通過
-- [ ] `evals/xberg` 的 Xberg 釘死版本，安裝一律 `--ignore-scripts`
-- [ ] 授權審查的結果寫進 ADR-0144，含判法、各平台的 crate 數與不過的項目
-- [ ] runner 上傳的 artifact 只有數字與公開軟體的名稱，沒有任何書本文字
-- [ ] `xberg-eval.yml` 的暫時 `pull_request` 觸發在合併前拿掉
-- [ ] CI 第一次跑就通過，沒有靠重跑
-- [ ] 結束前跑 `npx --no-install @spec-family/spec-harness audit`
+- [x] `npm run spec`、`npm run typecheck`、`npm test`、`npm run licenses` 在本機都通過
+- [x] `evals/xberg` 的 Xberg 釘死版本，安裝一律 `--ignore-scripts`
+- [x] 授權審查的結果寫進 ADR-0144，含判法、各平台的 crate 數與不過的項目
+- [x] runner 上傳的 artifact 只有數字與公開軟體的名稱，沒有任何書本文字（鍛造檢查的失敗訊息只有合成 PDF 的文字）
+- [x] `xberg-eval.yml` 的暫時 `pull_request` 觸發在合併前拿掉
+- [x] CI 第一次跑就通過，沒有靠重跑
+- [x] 結束前跑 `npx --no-install @spec-family/spec-harness audit`
 
 ## Acceptance Criteria
 
-- [ ] 授權：Windows 與 Linux 的 Node 版各自列出 crate 與隨附元件，照 LC-1 判完，結果寫進 ADR-0144
-- [ ] 授權通過時：兩個平台的離線實測有結果，對照組證明方法抓得到連線，結果先回報 Manager
-- [ ] 授權通過時：runner 上的量測照 `brief-055-answers.md` 的門檻判定，數字寫進 ADR-0144
-- [ ] 授權通過時：維護者的書在筆電上量完，或維護者決定不量
-- [ ] ADR-0144 寫明建議，交維護者決定；白皮書 §9.1 加索引列
+- [x] 授權：Windows 與 Linux 的 Node 版各自列出 crate 與隨附元件，照 LC-1 判完，結果寫進 ADR-0144（第 10、11 項；LC-1 不過，維護者改用引擎規則，第 12 項）
+- [x] 授權通過時：兩個平台的離線實測有結果，對照組證明方法抓得到連線，結果先回報 Manager（第 13 項）
+- [x] 授權通過時：runner 上的量測照 `brief-055-answers.md` 的門檻判定，數字寫進 ADR-0144（第 15、16 項）
+- [x] 授權通過時：維護者的書在筆電上量完，或維護者決定不量（維護者 2026-11-29 決定不量，ADR-0144 第 17 項）
+
+- [x] ADR-0144 寫明建議，交維護者決定；白皮書 §9.1 加索引列

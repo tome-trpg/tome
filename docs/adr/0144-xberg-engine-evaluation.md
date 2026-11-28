@@ -118,17 +118,26 @@ depends-on: [ADR-0016, ADR-0039, ADR-0043, ADR-0064, ADR-0068, ADR-0077, ADR-008
     * 模型不在、又設了 `HF_HUB_OFFLINE` 時，Xberg 會跳過版面模型照樣跑完，不報錯（筆電上用空的快取試過）。所以轉接器執行前一定先驗模型的 SHA-256。
     * 解析時間受 strace 與稽核影響，不算量測：ORC 在 Linux 234 到 392 秒、Windows 355 到 361 秒。
 
-15. **量測：Xberg 1.5.4 沒有達到 Docling 的數字。**（成熟度：已量測，一次。`xberg-eval` 的 `measure` job，run 46190504947，PR 108 的 head `ac9c8b6`，attempt 1，成功。ubuntu-24.04 的 GitHub runner，CPU。三組設定各用自己的工作區解析同一批公開素材：Docling 2.140.0、Xberg 加 RT-DETR、Xberg 加 PP-DocLayoutV3。）
+15. **量測：Xberg 1.5.4 沒有達到 Docling 的數字。**（成熟度：已量測，兩次。`xberg-eval` 的 `measure` job：第一輪 run 46190504947，head `ac9c8b6`；第二輪 run 46194595156，head `0553a5c`，修好鍛造檢查的跑法後重跑。兩輪都是 attempt 1、成功，ubuntu-24.04 的 GitHub runner，CPU。三組設定各用自己的工作區解析同一批公開素材：Docling 2.140.0、Xberg 加 RT-DETR、Xberg 加 PP-DocLayoutV3。下面的表除了另外註明，都是第一輪的數字。）
     * **H-15**（Creatures 第 262 到 303 頁／整份，數值塊的單位有多少整塊欄位化）：
 
       | 設定 | Creatures | 整份 | 原樣保留 |
       | :--- | :--- | :--- | ---: |
-      | Docling 2.140.0 | 233／333（70.0%） | 234／385（60.8%） | 0 |
-      | Xberg + RT-DETR | 150／280（53.6%） | 150／331（45.3%） | 2 |
-      | Xberg + PP-DocLayoutV3 | 150／289（51.9%） | 150／340（44.1%） | 10 |
+      | Docling 2.140.0（兩輪相同） | 233／333（70.0%） | 234／385（60.8%） | 0 |
+      | Xberg + RT-DETR，第一輪 | 150／280（53.6%） | 150／331（45.3%） | 2 |
+      | Xberg + RT-DETR，第二輪 | 150／284（52.8%） | 150／335（44.8%） | 6 |
+      | Xberg + PP-DocLayoutV3，第一輪 | 150／289（51.9%） | 150／340（44.1%） | 10 |
+      | Xberg + PP-DocLayoutV3，第二輪 | 150／295（50.8%） | 150／346（43.4%） | 16 |
 
-      Docling 在這台 runner 上重現了 ADR-0136 的基準，一個單位都沒差。Xberg 判到的數值塊比較少（Creatures 280 對 333），欄位化的也少。原因沒有查：可能是 Xberg 把數值塊切成跟 Docling 不同的區塊，讓 `d100-orc` 的偵測或欄位化對不上。
-    * **字元守恆**（失敗的頁數）：鍛造的 blocks、layout 與 ORC 授權定稿（5 頁），三組都全部通過。ORC 內容文件 303 頁：Docling 0 頁失敗；Xberg + RT-DETR 1 頁（第 130 頁，3,048 個字母缺 47 個）；Xberg + PP-DocLayoutV3 3 頁（第 130、198、226 頁）。
+      Docling 在 runner 上兩輪都重現了 ADR-0136 的基準，一個單位都沒差。Xberg 判到的數值塊比較少（Creatures 280 到 284 對 333），欄位化的也少。原因沒有查：可能是 Xberg 把數值塊切成跟 Docling 不同的區塊，讓 `d100-orc` 的偵測或欄位化對不上。
+    * **Xberg 在不同的 runner 上結果不同**：同一個 job 裡直接跑轉接器兩次，303 頁的 source 頁雜湊全部相同；但兩輪 run（不同的 runner 機器）之間，Xberg 的表格數（197 對 182）、失敗頁、H-15 都不一樣，Docling 的 H-15 兩輪相同。可能是 ONNX Runtime 在不同的 CPU 上算出略有不同的浮點數，讓版面判斷翻轉；原因沒有查證。
+    * **字元守恆**（失敗的頁數）：鍛造的 blocks、layout 與 ORC 授權定稿（5 頁），三組兩輪都全部通過。ORC 內容文件 303 頁：
+
+      | 設定 | 第一輪 | 第二輪 |
+      | :--- | :--- | :--- |
+      | Docling 2.140.0 | 0 頁 | 0 頁 |
+      | Xberg + RT-DETR | 1 頁（第 130 頁，3,048 個字母缺 47 個） | 4 頁（第 130、197、201、301 頁） |
+      | Xberg + PP-DocLayoutV3 | 3 頁（第 130、198、226 頁） | 4 頁（第 130、197、226、265 頁） |
     * **跟 Docling 比**（ORC 內容文件，`evals/xberg/compare.ts`，用 `content_hash` 配對區塊；Docling 不是正解，只報告）：
 
       | 項目 | Xberg + RT-DETR | Xberg + PP-DocLayoutV3 |
@@ -145,14 +154,23 @@ depends-on: [ADR-0016, ADR-0039, ADR-0043, ADR-0064, ADR-0068, ADR-0077, ADR-008
 
       | 素材 | Docling | Xberg + RT-DETR | Xberg + PP-DocLayoutV3 |
       | :--- | :--- | :--- | :--- |
-      | ORC 內容文件（303 頁） | 978 秒，2,519 MB | 283 秒，2,896 MB | 401 秒，3,480 MB |
+      | ORC 內容文件（303 頁），第一輪 | 978 秒，2,519 MB | 283 秒，2,896 MB | 401 秒，3,480 MB |
+      | ORC 內容文件（303 頁），第二輪 | 606 秒，2,622 MB | 244 秒，2,902 MB | 314 秒，3,495 MB |
       | ORC 授權定稿（5 頁） | 13.3 秒，1,391 MB | 6.4 秒，895 MB | 8.4 秒，1,471 MB |
       | 鍛造 blocks（2 頁） | 17.7 秒，1,341 MB | 3.5 秒，668 MB | 4.3 秒，1,367 MB |
 
-      Xberg 比 Docling 快約 3.5 倍，大文件的峰值記憶體多約 15%。
+      Xberg 比 Docling 快約 2.5 到 3.5 倍（兩輪的 runner 速度不同），大文件的峰值記憶體多約 11% 到 15%。
     * **可重現**：同一份 ORC 直接跑轉接器兩次，303 頁的 source 頁雜湊全部相同。
-    * **轉接器的補救**：ORC 有 997 個節點沒有框，都用前後節點估了框，沒有一個退回整頁；沒有跨頁的節點。
-    * **鍛造 PDF 的檢查**：這次的跑法有錯，三組都失敗，連 Docling 也是。同一個工作區已經用別的書名加過同一份 PDF，TOME 沿用了原本的書名，測試找不到自己的書。workflow 改成每組用全新的工作區重跑，結果待補。
+    * **轉接器的補救**：ORC 有 996 到 997 個節點沒有框，都用前後節點估了框，沒有一個退回整頁；沒有跨頁的節點。
+    * **鍛造 PDF 的檢查**（第二輪；第一輪的跑法有錯，三組連 Docling 都失敗：同一個工作區已經用別的書名加過同一份 PDF，TOME 沿用了原本的書名，測試找不到自己的書，第二輪改用全新的工作區）：
+
+      | 設定 | blocks（source 頁、字都在、4×4 表格） | layout（組裝後的閱讀順序、邊欄、首字放大、跨頁表格） |
+      | :--- | :--- | :--- |
+      | Docling 2.140.0 | 通過 | 通過 |
+      | Xberg + RT-DETR | 通過 | **不過**：正文的順序錯，右欄開頭排在左欄的「travellers」前面 |
+      | Xberg + PP-DocLayoutV3 | 通過 | **不過**：第一頁的正文沒有接成一段，有一段找不到 |
+
+      RT-DETR 那組的原因在筆電上看過：Xberg 把邊欄上方的左右兩欄合成一個全寬的段落（框從 x=54 到 553），`pdfOptions.readingOrder` 開關都一樣。
 
 16. **照第 8 項的門檻判定**：
 
@@ -160,13 +178,15 @@ depends-on: [ADR-0016, ADR-0039, ADR-0043, ADR-0064, ADR-0068, ADR-0077, ADR-008
     | :--- | :--- |
     | 授權（引擎規則，第 12 項） | 通過 |
     | 離線（第 13 項） | 通過 |
-    | H-15 不輸 Docling | **不過**：53.6% 對 70.0%、45.3% 對 60.8% |
-    | 字元守恆的失敗頁不多於 Docling | **不過**：ORC 1 頁對 0 頁 |
-    | 鍛造 PDF 的檢查 | 待補（第 15 項） |
+    | H-15 不輸 Docling | **不過**：Creatures 52.8% 到 53.6% 對 70.0%，整份 44.8% 到 45.3% 對 60.8% |
+    | 字元守恆的失敗頁不多於 Docling | **不過**：ORC 1 到 4 頁對 0 頁 |
+    | 鍛造 PDF 的檢查 Docling 過的都要過 | **不過**：layout 的閱讀順序 |
 
-    兩道硬門檻不過，所以照第 8 項的結論寫法，**建議不採用 Xberg 1.5.4**。Xberg 快很多、離線也乾淨，但數值塊的涵蓋率少了約 16 個百分點，表格的格線大多跟 Docling 不同，這兩項正是 TOME 翻譯規則書要靠的。
+    三道硬門檻不過，所以照第 8 項的結論寫法，**建議不採用 Xberg 1.5.4**。Xberg 快很多、離線也乾淨，但數值塊的涵蓋率少了約 16 個百分點，表格的格線大多跟 Docling 不同，雙欄的切法也比較弱，這幾項正是 TOME 翻譯規則書要靠的；結果還會隨機器變動。
     * 移除 Python 回到方案 A（只留 uv 管理的 CPython）或方案 B（容器），由維護者決定。
     * 評估的 workflow 與轉接器照第 4 項留著；Xberg 之後的版本如果改善了表格與數值塊的切法，可以用同一套重量。
+
+17. **修改第 7、9 項：不在筆電上量維護者的書，評估到此收尾。**維護者 2026-11-29 看過第 15、16 項，在問題介面選了「不量，直接收尾 (建議)」。公開素材已經有兩道硬門檻不過，維護者的書改變不了結論；也就不用建防火牆規則、不佔筆電的時間。筆電上只在開發時用合成 PDF 與 ORC 的 10 頁跑過 Xberg。
 
 ## 驗證
 
@@ -174,12 +194,15 @@ depends-on: [ADR-0016, ADR-0039, ADR-0043, ADR-0064, ADR-0068, ADR-0077, ADR-008
 <!-- @assert-count target="package.json" symbol="xberg" expected="0" reason="第 4 項：Xberg 不進主程式的相依" -->
 <!-- @assert-count target=".github/workflows/xberg-eval.yml" symbol="--ignore-scripts" min="2" comments="include" reason="第 3 項：安裝不跑套件的腳本" -->
 <!-- @assert-count target="evals/xberg/licenses.ts" symbol="fetch(" expected="0" comments="include" reason="第 2 項：授權審查的工具不連網" -->
+<!-- @assert-count target="evals/xberg/compare.ts" symbol="fetch(" expected="0" comments="include" reason="第 8 項：比較工具不連網，維護者的書也能用" -->
+<!-- @assert-count target="evals/xberg/main.ts" symbol="missingModels(manifest.data_dir)" expected="1" reason="第 14 項：執行前先驗模型，模型不在時 Xberg 會靜默跳過版面模型" -->
+<!-- @assert-count target=".github/workflows/xberg-eval.yml" symbol="pull_request" expected="0" comments="include" reason="第 7 項：量完之後只能手動觸發，暫時的觸發已經拿掉" -->
 
 ## 後果
 
 評估多了一個不屬於產品的資料夾與一個手動觸發的 workflow。產品沒有改：預設引擎仍是 Docling 2.140.0。
 
-Xberg 1.5.4 照 LC-1 嚴格判不過，照 ADR-0016 第 2 項的引擎規則判通過；離線乾淨，比 Docling 快約 3.5 倍，但 H-15 與字元守恆兩道門檻都不過，表格的格線大多跟 Docling 不同。照這些數字，Xberg 1.5.4 還不能取代 Docling，移除 Python 要回到方案 A 或方案 B，由維護者另外決定。
+Xberg 1.5.4 照 LC-1 嚴格判不過，照 ADR-0016 第 2 項的引擎規則判通過；離線乾淨，比 Docling 快約 2.5 到 3.5 倍，但 H-15、字元守恆與鍛造檢查三道門檻都不過，表格的格線大多跟 Docling 不同，結果還會隨 runner 機器變動。照這些數字，Xberg 1.5.4 還不能取代 Docling，移除 Python 要回到方案 A 或方案 B，由維護者另外決定。
 
 Xberg 的預建套件是固定的，TOME 拿掉不了裡面的 ICU4X 或內嵌的字型；要採用時，LC-1 外的寬鬆授權與 Linux 套件的 LGPL 都要先由維護者決定。`evals/xberg/` 與 `xberg-eval.yml` 留著，換 Xberg 的版本可以重量，只要改 `evals/xberg/package.json` 的版本，並照新版本的 `model_manager.rs` 更新轉接器釘的模型。
 
