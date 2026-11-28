@@ -80,6 +80,35 @@ depends-on: [ADR-0016, ADR-0039, ADR-0043, ADR-0064, ADR-0068, ADR-0077, ADR-008
     * **LGPL 留到採用時決定**：Linux 套件的 libheif 與 libde265 是 LGPL-3.0-or-later，ADR-0016 第 2 項沒有寫明 LGPL 算不算「GPL 類」。評估照樣跑兩個平台：評估不散布 Xberg（TOME 不發佈，ADR-0143；套件從 Xberg 自己的 npm 安裝），Linux runner 上的離線實測也最確實。
     * 沒有 SPDX 授權欄位的 `model2vec-rs` 0.5.0 與 `nom-exif` 3.8.0，人工讀過授權檔（docs.rs 上該版本的原始碼），兩個都是 MIT。
     * 這個決定記在這份 ADR，不另開一份：這份 ADR 還沒合併，也是同一個回合。
+    * 引擎規則的結果（同一個 run 46183718650）：兩個平台都過，沒有 fail、沒有 review；Linux 的 libheif、libde265 列為留待決定。
+
+13. **離線實測：兩個平台都通過。**（成熟度：已驗證，一次。`xberg-eval` 的 run 46183718650，PR 108 的 head `ad4b76b`，attempt 1，成功。限 GitHub runner、合成 PDF 與 ORC 內容文件、Xberg 1.5.4。）
+    * 安裝：`tome engine add evals/xberg` 時 `--prepare` 下載 RT-DETR 與 TATR，兩個檔的 SHA-256 跟 `model_manager.rs` 釘的相同。這是唯一連網的一步。
+    * **Linux**（ubuntu-24.04）：在沒有網路的 namespace 裡用 strace 記下整個行程樹的 `socket`、`connect`、`sendto`、`sendmsg`。
+
+      | 紀錄 | 對外 | DNS | 本機迴路 | 開過的 AF_INET socket | 判定 |
+      | :--- | ---: | ---: | ---: | ---: | :--- |
+      | `tome extract`：鍛造 blocks（2 頁） | 0 | 0 | 0 | 0 | 通過 |
+      | `tome extract`：鍛造 layout（3 頁） | 0 | 0 | 0 | 0 | 通過 |
+      | `tome extract`：ORC 內容文件（303 頁） | 0 | 0 | 0 | 0 | 通過 |
+      | 不經 TOME、不設離線的環境變數，直接跑轉接器（鍛造 blocks） | 0 | 0 | 0 | 0 | 通過 |
+      | 對照：一行 `fetch('https://huggingface.co')` | 0 | 4 | 0 | 4 | 抓到 |
+      | 對照：模型快取是空的 Xberg | 0 | 12 | 0 | 12 | 抓到 |
+
+      對照組的 DNS 查詢都送往本機的 `127.0.0.53`，在沒有網路的 namespace 裡失敗。解析時在 `$HOME`、`/root`、`/tmp` 沒有寫任何新檔，只有 runner 自己的紀錄。
+    * **Windows**（windows-2025）：輸出封鎖規則只擋評估用的 `node.exe` 複本，TOME 與它叫起來的引擎都用這個複本，稽核事件 5156、5157 依時間分段。
+
+      | 階段 | 擋下（5157） | 放行（5156） | 本機迴路 | 判定 |
+      | :--- | ---: | ---: | ---: | :--- |
+      | `tome extract`：鍛造 blocks、layout 與 ORC 內容文件 | 0 | 0 | 0 | 通過 |
+      | 對照：一行 `fetch` | 4 | 0 | 0 | 抓到 |
+      | 對照：模型快取是空的 Xberg | 12 | 0 | 0 | 抓到 |
+
+      對照組擋下的都是連往 `3.167.112.*:443`，DNS Client 紀錄裡也查了 `huggingface.co`。解析那一段的 DNS 查詢全來自別的行程（系統、runner 與映像裡的 Firefox），沒有 `huggingface.co`。
+    * **遙測**：Linux 的 Node 二進位檔編進了 OpenTelemetry，但解析時連本機的 4317、4318 埠也沒有嘗試，整段沒有開過任何 AF_INET socket。Windows 的沒有編進 OpenTelemetry。
+    * **還沒驗的**：PDFium 只在 Linux 的 crate 清單裡，npm 套件沒有附它的函式庫，這次解析沒有觸發下載，執行時會不會用到沒有查。筆電上的實測要等維護者建防火牆規則（第 7 項）。
+
+14. **量測前看到的問題：ORC 內容文件的字元守恆大多失敗。**上面的離線實測同時組裝了文件：Linux 303 頁裡 22 頁通過、281 頁失敗，Windows 26 頁通過、277 頁失敗；鍛造的 blocks、layout 都通過。可能是轉接器漏掉了某些節點類型，或跨頁的節點放錯頁，還沒查清楚，量測之前先查。解析時間受 strace 與稽核影響，這次的數字不算量測：ORC 在 Linux 234 秒、Windows 361 秒。
 
 ## 驗證
 
