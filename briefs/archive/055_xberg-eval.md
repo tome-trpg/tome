@@ -1,5 +1,5 @@
 ---
-status: active
+status: archived
 date: 2026-11-29
 type: feature
 wave: 56
@@ -38,7 +38,15 @@ protectedFiles:
   - tools/**
   - tsconfig.json
   - vitest.config.ts
+integrity: sha256-d7a947515afecf61b8c6a6d9424b7da4b6deae2aa65e49c50fc4d0e988f60d58
 ---
+
+<!-- spec-brief:banner -->
+> **Archived 2026-11-28.**
+> Merged in pull request [#108](https://github.com/tome-trpg/tome/pull/108).
+> Recorded at commit `bf3fcec`: 19 files changed, +3001 −0.
+> The body below describes the tree before execution and is not maintained.
+<!-- /spec-brief:banner -->
 
 # 055 — Xberg 解析引擎評估
 
