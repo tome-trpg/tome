@@ -82,9 +82,24 @@ export interface XbergNode {
     readonly grid?: { readonly rows?: number; readonly cols?: number; readonly cells?: readonly GridCell[] };
   };
   readonly contentLayer?: string;
+  readonly parent?: number;
   readonly page?: number;
   readonly pageEnd?: number;
   readonly bbox?: Box;
+}
+
+function hasBox(box: Box | undefined): box is Required<Box> {
+  return box?.x0 !== undefined && box.y0 !== undefined && box.x1 !== undefined && box.y1 !== undefined;
+}
+
+/** 節點自己沒有框時往上找：Xberg 的標題常常只有外層的群組帶框。 */
+function boxOf(nodes: readonly XbergNode[], node: XbergNode): Required<Box> | undefined {
+  let current: XbergNode | undefined = node;
+  for (let depth = 0; current !== undefined && depth < 8; depth += 1) {
+    if (hasBox(current.bbox)) return current.bbox;
+    current = current.parent === undefined ? undefined : nodes[current.parent];
+  }
+  return undefined;
 }
 
 export interface PageSize {
@@ -118,6 +133,10 @@ export interface PageBlocks {
   readonly blocks: Map<number, Block[]>;
   /** 跨頁的節點：放在起始頁，另外數，評估時報告。 */
   readonly crossPage: number;
+  /** 自己與上層都沒有框、用前後節點估的。 */
+  readonly estimated: number;
+  /** 連估都沒辦法、只好用整頁的節點。 */
+  readonly boxless: number;
 }
 
 function sha256(text: string): string {
@@ -137,9 +156,34 @@ function tableOf(grid: NonNullable<XbergNode['content']['grid']>): NonNullable<B
   return { rows, cols, cells };
 }
 
+/** 估計的標題高度，PDF 點。 */
+const LINE = 14;
+
+/**
+ * Xberg 1.5.4 的標題節點常常沒有框（文件結構、逐元素輸出與 hierarchy 都沒有）。整頁大的框會打亂組裝的
+ * 閱讀順序與邊欄判斷，所以用 Xberg 給的前後節點估：放在下一個節點的正上方，寬度跟它一樣，
+ * 上緣不超過前一個節點的下緣。這是轉接器的補救，ADR-0144 記下估了幾個。
+ */
+export function estimateBox(previous: Required<Box> | undefined, next: Required<Box> | undefined): Required<Box> | undefined {
+  if (next !== undefined) {
+    const room = previous !== undefined && previous.y0 > next.y1 ? Math.min(previous.y0, next.y1 + 3 * LINE) : next.y1 + LINE;
+    return { x0: next.x0, y0: next.y1, x1: next.x1, y1: room };
+  }
+  if (previous !== undefined) return { x0: previous.x0, y0: previous.y0 - LINE, x1: previous.x1, y1: previous.y0 };
+  return undefined;
+}
+
+interface Entry {
+  readonly node: XbergNode;
+  readonly page: number;
+  readonly text: string;
+  readonly table: Block['table'];
+  box: Required<Box> | undefined;
+}
+
 /**
  * 把 Xberg 文件結構的節點分到各頁。頁碼從 0 起算；座標是 PDF 點、原點在左下，跟 `src/core/pdf.ts` 一樣。
- * 沒有框的節點用整頁。容器（群組、清單、引言）與換頁沒有自己的字，略過。
+ * 容器（群組、清單、引言）與換頁沒有自己的字，略過。沒有框的節點先往上找，再用前後節點估，都不行才用整頁。
  */
 export function blocksFromNodes(
   nodes: readonly XbergNode[],
@@ -151,6 +195,7 @@ export function blocksFromNodes(
   const blocks = new Map<number, Block[]>(manifest.pages.map((page) => [page, []]));
   const seen = new Map<string, number>();
   let crossPage = 0;
+  const entries: Entry[] = [];
   for (const node of nodes) {
     if (node.page === undefined) continue;
     const page = node.page - 1;
@@ -162,12 +207,32 @@ export function blocksFromNodes(
       : (node.content.text ?? (type === 'image' ? (node.content.description ?? '') : ''));
     if (text === '' && table === undefined) continue;
     if (node.pageEnd !== undefined && node.pageEnd !== node.page) crossPage += 1;
+    entries.push({ node, page, text, table, box: boxOf(nodes, node) });
+  }
+  const neighbour = (from: number, step: number, page: number) => {
+    for (let index = from + step; index >= 0 && index < entries.length; index += step) {
+      const entry = entries[index];
+      if (entry?.page !== page) return undefined;
+      if (entry.box !== undefined) return entry.box;
+    }
+    return undefined;
+  };
+  let estimated = 0;
+  let boxless = 0;
+  const guesses = entries.map((entry, index) =>
+    entry.box === undefined ? estimateBox(neighbour(index, -1, entry.page), neighbour(index, 1, entry.page)) : undefined,
+  );
+  entries.forEach((entry, index) => {
+    if (entry.box !== undefined) return;
+    entry.box = guesses[index];
+    if (entry.box === undefined) boxless += 1;
+    else estimated += 1;
+  });
+  for (const { node, page, text, table, box } of entries) {
+    const { node_type: type } = node.content;
     const size = sizes.get(page) ?? { width: 612, height: 792 };
-    const box = node.bbox;
     const bbox: [number, number, number, number] =
-      box?.x0 !== undefined && box.y0 !== undefined && box.x1 !== undefined && box.y1 !== undefined
-        ? [box.x0, box.y0, box.x1, box.y1]
-        : [0, 0, size.width, size.height];
+      box === undefined ? [0, 0, size.width, size.height] : [box.x0, box.y0, box.x1, box.y1];
     const digest = sha256(text);
     const base = `p${String(page).padStart(4, '0')}-${digest.slice(0, 6)}`;
     const count = seen.get(base) ?? 0;
@@ -187,7 +252,7 @@ export function blocksFromNodes(
     if (table) block.table = table;
     blocks.get(page)?.push(block);
   }
-  return { blocks, crossPage };
+  return { blocks, crossPage, estimated, boxless };
 }
 
 /** 先寫暫存檔再換名字，當掉時不會留下半個檔案。 */
@@ -251,13 +316,24 @@ function xbergVersion(): string {
   return (JSON.parse(readFileSync(path, 'utf8')) as { version: string }).version;
 }
 
-/** Xberg 的設定：只解析 PDF，關掉 OCR 與快取，每頁都跑版面模型（RT-DETR）與表格模型（TATR）。 */
+/**
+ * Xberg 的設定：只解析 PDF，關掉 OCR 與快取，每頁都跑版面模型（RT-DETR）與表格模型（TATR）。
+ * 頁首、頁尾、註腳、浮水印與每頁重複的文字都要留著：Xberg 預設會拿掉它們，但字元守恆看的是整頁（S-14），
+ * 頁首頁尾由 Xberg 的內容層標成 `furniture`，組裝時照樣認得出來。
+ */
 export const XBERG_CONFIG = {
   disableOcr: true,
   useCache: false,
   includeDocumentStructure: true,
   outputFormat: 'markdown',
   layout: { model: 'rt_detr', tableModel: 'tatr' },
+  contentFilter: {
+    includeHeaders: true,
+    includeFooters: true,
+    includeFootnotes: true,
+    includeWatermarks: true,
+    stripRepeatingText: false,
+  },
   pdfOptions: { extractTables: true, extractImages: false, extractAnnotations: false, extractFormFields: false },
 } as const;
 
@@ -318,7 +394,12 @@ async function run(manifest: Manifest, say: (event: object) => void): Promise<nu
     return { page, status: 'ok' };
   });
   for (const result of results) say({ event: 'page', ...result });
-  if (outcome !== undefined) process.stderr.write(`cross-page nodes: ${String(outcome.crossPage)}\n`);
+  if (outcome !== undefined) {
+    const { crossPage, estimated, boxless } = outcome;
+    process.stderr.write(
+      `cross-page nodes: ${String(crossPage)}, estimated boxes: ${String(estimated)}, whole-page boxes: ${String(boxless)}\n`,
+    );
+  }
   writeJson(join(manifest.output_dir, 'engine.json'), {
     schema: 'tome-engine/1',
     name: ENGINE,

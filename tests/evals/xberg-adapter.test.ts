@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blocksFromNodes, type XbergNode } from '../../evals/xberg/main.ts';
+import { blocksFromNodes, estimateBox, type XbergNode } from '../../evals/xberg/main.ts';
 import { validateIr } from '../../src/core/schema.ts';
 
 // 回合 055 的 Xberg 轉接器（ADR-0144 第 5 項）：Xberg 文件結構的節點怎麼變成 tome-ir/1 的 source 頁。
@@ -52,9 +52,21 @@ describe('blocksFromNodes', () => {
     expect(blocks.get(1)?.map(({ role }) => role)).toEqual(['paragraph', 'table']);
   });
 
-  it('uses the whole page when a node has no box, and keeps PDF points otherwise', () => {
+  it('keeps PDF points, and puts a node without a box right above the next one', () => {
     expect(blocks.get(0)?.[0]?.spans).toEqual([{ page: 0, bbox: [54, 739, 263, 757] }]);
-    expect(blocks.get(1)?.[0]?.spans).toEqual([{ page: 1, bbox: [0, 0, 612, 792] }]);
+    expect(blocks.get(1)?.[0]?.spans).toEqual([{ page: 1, bbox: [54, 172, 558, 186] }]);
+  });
+
+  it('takes a box from the parent group, and uses the whole page only when nothing on the page has one', () => {
+    const grouped: XbergNode[] = [
+      { content: { node_type: 'group' }, page: 1, bbox: { x0: 36, y0: 700, x1: 300, y1: 716 } },
+      { content: { node_type: 'heading', text: 'Grouped' }, page: 1, parent: 0 },
+      { content: { node_type: 'heading', text: 'Alone' }, page: 2 },
+    ];
+    const result = blocksFromNodes(grouped, sizes, manifest, '1.5.4');
+    expect(result.blocks.get(0)?.[0]?.spans[0]?.bbox).toEqual([36, 700, 300, 716]);
+    expect(result.blocks.get(1)?.[0]?.spans[0]?.bbox).toEqual([0, 0, 612, 792]);
+    expect([result.estimated, result.boxless]).toEqual([0, 1]);
   });
 
   it('turns a grid into cells with spans and headers, and counts a node that runs onto the next page', () => {
@@ -77,6 +89,15 @@ describe('blocksFromNodes', () => {
       const checked = validateIr({ schema: 'tome-ir/1', layer: 'source', pdf_sha256: 'b'.repeat(64), page, blocks: list });
       expect(checked.ok).toBe(true);
     }
+  });
+
+  it('fits an estimated box into the gap between its neighbours', () => {
+    const previous = { x0: 36, y0: 600, x1: 570, y1: 650 };
+    const next = { x0: 36, y0: 500, x1: 560, y1: 580 };
+    expect(estimateBox(previous, next)).toEqual({ x0: 36, y0: 580, x1: 560, y1: 600 });
+    expect(estimateBox(undefined, next)).toEqual({ x0: 36, y0: 580, x1: 560, y1: 594 });
+    expect(estimateBox(previous, undefined)).toEqual({ x0: 36, y0: 586, x1: 570, y1: 600 });
+    expect(estimateBox(undefined, undefined)).toBeUndefined();
   });
 
   it('gives repeated text on a page its own id', () => {
