@@ -10,6 +10,9 @@ import { isAllowedLicense } from '../../tools/check-licenses.ts';
 // 連進二進位檔的 crate 用主程式的白名單。只在建置時用到的（build script 的相依、proc-macro）不進二進位檔，
 // 比照開發相依，多收 DEV_ONLY_ALLOWED 的三種。
 //
+// LC-1 不過之後，維護者改用 ADR-0016 第 2 項對獨立行程引擎的規則判（ADR-0144 第 12 項），
+// 所以報告裡兩種結果都有：`verdict` 是 LC-1，`engine_rule` 是引擎規則。
+//
 // 輸入都在 runner 上產生：`cargo tree` 的輸出、解開的 npm 平台套件、Xberg 原始碼裡的字型檔、
 // npm registry 的 provenance。只輸出 JSON，不連網。結束碼：0 判完（結果在 JSON 的 verdict）、2 用法或輸入錯了。
 
@@ -66,6 +69,114 @@ export function normalizeCargoLicense(expression: string): string {
     .split('/')
     .map((part) => part.trim())
     .join(' OR ');
+}
+
+export type EngineStatus = 'pass' | 'deferred' | 'review' | 'fail';
+
+const RANK: Readonly<Record<EngineStatus, number>> = { pass: 0, deferred: 1, review: 2, fail: 3 };
+
+/**
+ * ADR-0016 第 2 項對獨立行程引擎的規則：AGPL、GPL、非商業、OpenRAIL 類不收（ADR-0144 第 12 項）。
+ * LGPL 算不算「GPL 類」留到採用時決定；不是開源授權的原始碼可得授權交給人看。
+ */
+export function engineAtom(id: string): EngineStatus {
+  if (/^LGPL-/i.test(id)) return 'deferred';
+  if (/^A?GPL-/i.test(id)) return 'fail';
+  if (/(^|-)NC(-|$)|non-?commercial/i.test(id)) return 'fail';
+  if (/openrail/i.test(id)) return 'fail';
+  if (/SSPL|BUSL|Elastic|Commons-Clause|PolyForm/i.test(id)) return 'review';
+  return 'pass';
+}
+
+/** 照引擎規則判一個 SPDX 運算式：OR 取最好的，AND 取最差的，`X WITH 例外` 看 X。看不懂的交給人看。 */
+export function engineRule(expression: string | undefined): EngineStatus {
+  if (expression === undefined) return 'review';
+  const tokens = normalizeCargoLicense(expression).match(/[()]|[^\s()]+/g) ?? [];
+  let index = 0;
+  const better = (a: EngineStatus, b: EngineStatus) => (RANK[a] <= RANK[b] ? a : b);
+  const worse = (a: EngineStatus, b: EngineStatus) => (RANK[a] >= RANK[b] ? a : b);
+
+  function parseOr(): EngineStatus {
+    let value = parseAnd();
+    while (tokens[index] === 'OR') {
+      index += 1;
+      value = better(value, parseAnd());
+    }
+    return value;
+  }
+
+  function parseAnd(): EngineStatus {
+    let value = parseAtom();
+    while (tokens[index] === 'AND') {
+      index += 1;
+      value = worse(value, parseAtom());
+    }
+    return value;
+  }
+
+  function parseAtom(): EngineStatus {
+    const token = tokens[index];
+    index += 1;
+    if (token === '(') {
+      const value = parseOr();
+      if (tokens[index] !== ')') throw new SyntaxError(`bad SPDX expression: ${expression ?? ''}`);
+      index += 1;
+      return value;
+    }
+    if (token === undefined || token === ')' || token === 'OR' || token === 'AND' || token === 'WITH') {
+      throw new SyntaxError(`bad SPDX expression: ${expression ?? ''}`);
+    }
+    if (tokens[index] === 'WITH') index += 2;
+    return engineAtom(token);
+  }
+
+  try {
+    const value = parseOr();
+    return index === tokens.length ? value : 'review';
+  } catch {
+    return 'review';
+  }
+}
+
+/**
+ * 沒有 SPDX 欄位、人工讀過授權檔的 crate，綁版本，升級時要重讀。只用在引擎規則；
+ * LC-1 照 tools/check-licenses.ts 的判法，看不懂的仍算不過（ADR-0144 第 10、12 項）。
+ */
+export const READ_BY_HAND: Readonly<Record<string, string>> = {
+  'model2vec-rs@0.5.0': 'MIT',
+  'nom-exif@3.8.0': 'MIT',
+};
+
+export interface EngineJudgement {
+  readonly verdict: 'pass' | 'review' | 'fail';
+  /** LGPL：採用時才決定（ADR-0144 第 12 項）。 */
+  readonly deferred: readonly Finding[];
+  readonly review: readonly Finding[];
+  readonly fail: readonly Finding[];
+}
+
+export function judgeEngineRule(
+  linked: readonly Crate[],
+  all: readonly Crate[],
+  bundled: readonly Component[],
+): EngineJudgement {
+  const linkedKeys = new Set(linked.map(({ name, version }) => `${name}@${version}`));
+  const items: Finding[] = [
+    ...linked.map((crate) => engineFinding(crate, 'linked')),
+    ...all
+      .filter(({ name, version }) => !linkedKeys.has(`${name}@${version}`))
+      .map((crate) => engineFinding(crate, 'build')),
+    ...bundled.map(({ name, license }) => ({ name, version: '-', license, scope: 'bundled' as const })),
+  ];
+  const by = (status: EngineStatus) => items.filter(({ license }) => engineRule(license === '(none)' ? undefined : license) === status);
+  const fail = by('fail');
+  const review = by('review');
+  return { verdict: fail.length > 0 ? 'fail' : review.length > 0 ? 'review' : 'pass', deferred: by('deferred'), review, fail };
+}
+
+function engineFinding(crate: Crate, scope: Scope): Finding {
+  const license = crate.license ?? READ_BY_HAND[`${crate.name}@${crate.version}`];
+  return { name: crate.name, version: crate.version, license: license ?? '(none)', scope };
 }
 
 function passes(license: string | undefined, allowed?: ReadonlySet<string>): boolean {
@@ -226,8 +337,12 @@ export interface PlatformReport {
   readonly files: readonly string[];
   readonly bundled: readonly Component[];
   readonly fonts_not_checked: readonly string[];
+  /** LC-1 不過的項目（ADR-0144 第 10 項）。 */
   readonly violations: readonly Finding[];
+  /** LC-1 的結果。 */
   readonly verdict: 'pass' | 'fail';
+  /** ADR-0016 第 2 項的引擎規則（ADR-0144 第 12 項）。 */
+  readonly engine_rule: EngineJudgement;
 }
 
 export interface JudgeInput {
@@ -264,7 +379,13 @@ export function judgePlatform(input: JudgeInput): PlatformReport {
     fonts_not_checked: fonts.missing,
     violations,
     verdict: violations.length === 0 && fonts.missing.length === 0 ? 'pass' : 'fail',
+    engine_rule: withMissingFonts(judgeEngineRule(linked, all, bundled), fonts.missing),
   };
+}
+
+/** 字型檔找不到就沒辦法確定有沒有內嵌，交給人看。 */
+function withMissingFonts(judgement: EngineJudgement, missing: readonly string[]): EngineJudgement {
+  return missing.length > 0 && judgement.verdict === 'pass' ? { ...judgement, verdict: 'review' } : judgement;
 }
 
 function option(args: readonly string[], name: string): string {

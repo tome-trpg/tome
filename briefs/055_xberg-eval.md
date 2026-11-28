@@ -46,7 +46,7 @@ protectedFiles:
 
 這個回合結束時，維護者手上有一份 ADR-0144「Xberg 解析引擎評估」，可以據此決定 TOME 要不要改用不需要 Python 的解析引擎 Xberg（原 Kreuzberg，Rust 核心，有 Node 綁定）。維護者 2026-11-29 決定筆電上要完全移除 Python，TOME 唯一的 Python 是 Docling 轉接器，方案 C 是換成不需要 Python 的引擎。評估照維護者 2026-11-29 的回答（共用筆記 `brief-055-answers.md`）依序過四關：
 
-1. **授權**：在 GitHub runner 上列出 Xberg 1.5.4 的 Node 版在 Windows 與 Linux 實際編進去的 Rust crate 與隨附元件，照 LC-1 與 `tools/check-licenses.ts` 的判法嚴格判。有一項不過，評估就停在這裡，ADR-0144 只寫授權的結果。
+1. **授權**：在 GitHub runner 上列出 Xberg 1.5.4 的 Node 版在 Windows 與 Linux 實際編進去的 Rust crate 與隨附元件，先照 LC-1 與 `tools/check-licenses.ts` 的判法嚴格判。2026-11-29 的結果是兩個平台都不過（ADR-0144 第 10 項）；維護者看過結果，決定改用 ADR-0016 第 2 項對獨立行程引擎的規則判，評估繼續，Linux 套件的 LGPL 留到採用時決定（ADR-0144 第 12 項）。引擎規則有一項不過，評估就停在這裡。
 2. **離線**：解析時對外連線的嘗試是 0 次，兩個平台都用實測證明，而且要有證明方法抓得到連線的對照組（ADR-0039）。
 3. **量測**：以 Docling 2.140.0 為基準，在 runner 的公開素材上量 H-15、字元守恆、鍛造 PDF、區塊、角色、閱讀順序、表格、時間、記憶體與可重現性。
 4. **維護者的書**：在筆電上只印數字，先估時間再問。
@@ -59,7 +59,7 @@ protectedFiles:
 * 不決定要不要採用 Xberg。採用是另一個回合與 ADR。
 * 不碰 brief 049、050 與它們的共用筆記，也不碰 049 會改的 `README.md`、`CONTRIBUTING.md`、白皮書附錄 B、`systems/d100-orc/NOTICE`。白皮書只加 §9.1 的 ADR-0144 索引列。
 * repo、runner 與 artifact 都不放任何商業書的內容。維護者的書只在筆電上跑，只印數字，公開文件不寫書名。
-* 授權不過時不做量測，也不在筆電上安裝 Xberg。
+* 引擎規則不過時不做量測。筆電上只在合成 PDF 上跑 Xberg 來開發轉接器，維護者的書要等 runner 上的離線實測通過。
 * 不在筆電上跑長時間、吃滿所有核心的工作，要先問。
 * 不用 Python。
 
@@ -67,7 +67,7 @@ protectedFiles:
 
 * 上面 `protectedFiles` 的全部檔案。
 * `.github/workflows/` 只能新增 `xberg-eval.yml`（維護者 2026-11-29 同意）。暫時加的 `pull_request` 觸發量完要拿掉。
-* LC-1 的白名單與 ADR-0083 的例外：授權不過時只回報，不自己開例外。
+* LC-1 的白名單、ADR-0016 第 2 項的引擎規則與 ADR-0083 的例外：不過時只回報，不自己開例外，也不自己決定 LGPL 算不算「GPL 類」。
 * 冷卻期：維護者同意只有這次評估的 Xberg 不套 ADR-0077，其他相依照舊。
 
 ## Invariants

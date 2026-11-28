@@ -6,7 +6,9 @@ import {
   BUILD_ONLY_ALLOWED,
   bundledComponents,
   embeddedFonts,
+  engineRule,
   judgeCrates,
+  judgeEngineRule,
   judgePlatform,
   normalizeCargoLicense,
   parseCargoTree,
@@ -95,6 +97,49 @@ describe('judgeCrates', () => {
   it('does not let a dev-only license through for a linked crate', () => {
     const crate = { name: 'zero', version: '1.0.0', license: '0BSD' };
     expect(judgeCrates([crate], [crate]).violations).toHaveLength(1);
+  });
+});
+
+describe('engineRule', () => {
+  it('takes permissive licenses outside LC-1 and refuses GPL, AGPL, non-commercial and OpenRAIL', () => {
+    for (const license of ['Unicode-3.0', 'Zlib', 'BSL-1.0', 'CC0-1.0', 'Bitstream-Vera', 'MIT/Apache-2.0']) {
+      expect(engineRule(license), license).toBe('pass');
+    }
+    for (const license of ['GPL-2.0-or-later', 'AGPL-3.0-only', 'CC-BY-NC-4.0', 'CreativeML-OpenRAIL-M']) {
+      expect(engineRule(license), license).toBe('fail');
+    }
+  });
+
+  it('leaves LGPL to the adoption round and unknown or unreadable licenses to a person', () => {
+    expect(engineRule('LGPL-3.0-or-later')).toBe('deferred');
+    expect(engineRule(undefined)).toBe('review');
+    expect(engineRule('MIT AND')).toBe('review');
+    expect(engineRule('BUSL-1.1')).toBe('review');
+  });
+
+  it('takes the best alternative of OR, the worst part of AND, and reads WITH as its license', () => {
+    expect(engineRule('GPL-2.0-only OR MIT')).toBe('pass');
+    expect(engineRule('(MIT OR Apache-2.0) AND GPL-3.0-only')).toBe('fail');
+    expect(engineRule('Apache-2.0 WITH LLVM-exception')).toBe('pass');
+    expect(engineRule('GPL-2.0-only WITH Classpath-exception-2.0')).toBe('fail');
+    expect(engineRule('MIT AND LGPL-2.1-or-later')).toBe('deferred');
+  });
+});
+
+describe('judgeEngineRule', () => {
+  it('uses the licenses read by hand and sorts every item into its status', () => {
+    const linked = [
+      { name: 'icu_normalizer', version: '2.4.0', license: 'Unicode-3.0' },
+      { name: 'model2vec-rs', version: '0.5.0' },
+      { name: 'mystery', version: '1.0.0' },
+    ];
+    const all = [...linked, { name: 'gpl-build', version: '1.0.0', license: 'GPL-3.0-only' }];
+    const bundled = [{ name: 'libheif', license: 'LGPL-3.0-or-later', evidence: 'file libheif.so.1' }];
+    const result = judgeEngineRule(linked, all, bundled);
+    expect(result.verdict).toBe('fail');
+    expect(result.fail.map(({ name }) => name)).toEqual(['gpl-build']);
+    expect(result.review.map(({ name }) => name)).toEqual(['mystery']);
+    expect(result.deferred.map(({ name }) => name)).toEqual(['libheif']);
   });
 });
 
@@ -194,5 +239,7 @@ describe('judgePlatform', () => {
     const failed = judgePlatform(input);
     expect(failed.verdict).toBe('fail');
     expect(failed.violations.map(({ name }) => name)).toEqual(['icu_normalizer']);
+    // Unicode-3.0 不在 LC-1 的白名單，但引擎規則收（ADR-0144 第 12 項）。
+    expect(failed.engine_rule.verdict).toBe('pass');
   });
 });

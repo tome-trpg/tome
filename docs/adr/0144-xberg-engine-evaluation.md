@@ -69,7 +69,15 @@ depends-on: [ADR-0016, ADR-0039, ADR-0043, ADR-0064, ADR-0068, ADR-0077, ADR-008
     * 兩個平台的套件都通過 `npm audit signatures`。provenance 記的建置是 `xberg-io/xberg` 的 `.github/workflows/publish.yaml`、`refs/tags/v1.5.4`、commit `91e44fc`，兩個平台相同。
     * Windows 套件：`xberg-node.win32-x64-msvc.node`、`onnxruntime.dll`、`onnxruntime_providers_shared.dll`、`LICENSE`、`README.md`、`THIRD_PARTY_LICENSES.md`、`package.json`。
     * Linux 套件：`xberg-node.linux-x64-gnu.node`、`libonnxruntime.so.1`、`libheif.so.1`、`libde265.so.0`、`libaom.so.3`、Tesseract 與 Leptonica 的授權檔、`LICENSE`、`THIRD_PARTY_LICENSES.md`、`package.json`。
-    * Linux 的 crate 清單有 `xberg-pdfium-render`，但套件沒有附 PDFium 的函式庫，要執行時才載入。評估停在授權，這一點沒有往下查。
+    * Linux 的 crate 清單有 `xberg-pdfium-render`，但套件沒有附 PDFium 的函式庫，要執行時才載入。離線實測要看它會不會在執行時下載。
+
+**看到結果之後的決定**（維護者 2026-11-29）
+
+12. **修改第 2 項：授權改用 ADR-0016 第 2 項對獨立行程引擎的規則判，評估繼續。**AGPL、GPL、非商業、OpenRAIL 類的元件不收；其他授權照收。第 10 項的 LC-1 結果照留，當作紀錄。
+    * 理由：LC-1 的白名單管的是主程式同一個行程的相依（ADR-0016 第 1 項）。Docling 的環境本來就帶著聲明過的專有元件 Intel oneMKL（ADR-0087），引擎從來沒有用 LC-1 的白名單判過。
+    * **LGPL 留到採用時決定**：Linux 套件的 libheif 與 libde265 是 LGPL-3.0-or-later，ADR-0016 第 2 項沒有寫明 LGPL 算不算「GPL 類」。評估照樣跑兩個平台：評估不散布 Xberg（TOME 不發佈，ADR-0143；套件從 Xberg 自己的 npm 安裝），Linux runner 上的離線實測也最確實。
+    * 沒有 SPDX 授權欄位的 `model2vec-rs` 0.5.0 與 `nom-exif` 3.8.0，人工讀過授權檔（docs.rs 上該版本的原始碼），兩個都是 MIT。
+    * 這個決定記在這份 ADR，不另開一份：這份 ADR 還沒合併，也是同一個回合。
 
 ## 驗證
 
@@ -90,6 +98,5 @@ Xberg 的預建套件是固定的，TOME 拿掉不了裡面的 ICU4X 或內嵌�
 
 ## Open Questions
 
-- [ ] 要不要繼續評估 Xberg。照第 2 項，評估停在授權。
-  * 執行 session 的建議：引擎改用 ADR-0016 第 2 項原本對獨立行程引擎的規則判（AGPL、GPL、非商業、OpenRAIL 不隨附），寫成新的 ADR。Windows 版沒有這幾類授權，可以進到離線實測；Linux 版的 LGPL-3.0 libheif 與 libde265 另外決定。理由：LC-1 的白名單管的是主程式同一個行程的相依（ADR-0016 第 1 項）；Docling 的環境本來就帶著聲明過的專有元件 Intel oneMKL（ADR-0087），引擎從來沒有用 LC-1 的白名單判過。
-  * 不繼續的話，移除 Python 回到方案 A（只留 uv 管理的 CPython）或方案 B（容器）。
+- [x] 要不要繼續評估 Xberg。維護者 2026-11-29 決定改用 ADR-0016 第 2 項的引擎規則判，繼續評估（第 12 項）。
+- [ ] Linux 套件的 LGPL-3.0 libheif 與 libde265 能不能接受，採用時決定（第 12 項）。
