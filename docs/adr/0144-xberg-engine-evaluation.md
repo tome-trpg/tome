@@ -41,7 +41,35 @@ depends-on: [ADR-0016, ADR-0039, ADR-0043, ADR-0064, ADR-0068, ADR-0077, ADR-008
 
 **結果**
 
-10. 授權審查：待 runner 的結果。
+10. **授權審查：兩個平台都不過。照第 2 項，評估停在這裡，不做離線實測與量測，筆電上也沒有安裝 Xberg。**（成熟度：已量測，一次。`xberg-eval` 的 run 46180081954，PR 108 的 head `21b78a8`，attempt 1，成功。）
+
+    | 平台 | 連進二進位檔的 crate | 只在建置時用的 crate | 隨附元件 | 不過 |
+    | :--- | ---: | ---: | ---: | ---: |
+    | Windows x64 | 659 | 95 | 9 | 51 |
+    | Linux x64（glibc） | 658 | 94 | 13 | 54 |
+
+    不過的項目，依授權分：
+
+    * **連進二進位檔的 crate**，兩個平台相同的部分：
+      * Unicode-3.0：ICU4X 的 21 個 crate（`icu_normalizer`、`icu_properties`、`icu_segmenter`、`zerovec`、`yoke` 等）；另有 3 個是 `(MIT OR Apache-2.0) AND Unicode-3.0`（`unicode-ident`、`unicode-normalization`、`unicode-properties`），1 個是 `AND Unicode-DFS-2016`（`finl_unicode`）。
+      * Zlib：6 個（`foldhash` 兩個版本、`zlib-rs`、`konst`、`const_panic`、`typewit`）。
+      * 其他各 1 個：BSL-1.0（`xxhash-rust`）、bzip2-1.0.6（`libbz2-rs-sys`）、CDLA-Permissive-2.0（`webpki-roots`）、MIT-0（`borrow-or-share`）、CC0-1.0（`notify`）；`ppmd-rust` 只能選 CC0-1.0 或 MIT-0，`roman-numerals-rs` 只能選 0BSD 或 CC0-1.0。
+    * **隨附元件**：
+      * DejaVu Sans 與 DejaVu Sans Bold 兩個字型檔原樣內嵌在兩個平台的 `.node` 裡（Bitstream-Vera）。工具比對字型檔開頭 64 KiB，兩個平台都找到。Noto Emoji 與 Droid Sans Fallback 沒有內嵌。
+      * WordPerfect 模組帶的 boost 標頭（BSL-1.0），兩個平台都有。
+      * Linux 的 npm 套件另外附 `libheif.so.1` 與 `libde265.so.0`（LGPL-3.0-or-later）。
+    * **只在建置時用的 crate**：Unicode-3.0 的 3 個 derive crate、Zlib 1 個（`konst_proc_macros`）、CC0-1.0 1 個（`tiny-keccak`）。
+    * **判法本身造成、人工看可能會過的**，不影響結論：
+      * 運算式裡有 `WITH`（`Apache-2.0 WITH LLVM-exception`），`tools/check-licenses.ts` 讀不懂，照「看不懂的算不過」：`blake3`、`rustix`、`linux-raw-sys` 都可以改選 Apache-2.0 或 MIT；`target-lexicon` 只在 Linux 建置時用。
+      * 沒有 SPDX 授權欄位、只附授權檔的 `model2vec-rs` 與 `nom-exif`（crates.io 標 non-standard），沒有人工讀。
+      * 這些都拿掉，Windows 仍有 46 項、Linux 仍有 48 項不過。
+    * 除了沒有人工讀的那兩個 crate，Windows 不過的都是沒有 copyleft 的授權；copyleft 只有 Linux 的 libheif 與 libde265。
+
+11. **原生套件的審查**（第 3 項）：
+    * 兩個平台的套件都通過 `npm audit signatures`。provenance 記的建置是 `xberg-io/xberg` 的 `.github/workflows/publish.yaml`、`refs/tags/v1.5.4`、commit `91e44fc`，兩個平台相同。
+    * Windows 套件：`xberg-node.win32-x64-msvc.node`、`onnxruntime.dll`、`onnxruntime_providers_shared.dll`、`LICENSE`、`README.md`、`THIRD_PARTY_LICENSES.md`、`package.json`。
+    * Linux 套件：`xberg-node.linux-x64-gnu.node`、`libonnxruntime.so.1`、`libheif.so.1`、`libde265.so.0`、`libaom.so.3`、Tesseract 與 Leptonica 的授權檔、`LICENSE`、`THIRD_PARTY_LICENSES.md`、`package.json`。
+    * Linux 的 crate 清單有 `xberg-pdfium-render`，但套件沒有附 PDFium 的函式庫，要執行時才載入。評估停在授權，這一點沒有往下查。
 
 ## 驗證
 
@@ -52,7 +80,9 @@ depends-on: [ADR-0016, ADR-0039, ADR-0043, ADR-0064, ADR-0068, ADR-0077, ADR-008
 
 ## 後果
 
-評估多了一個不屬於產品的資料夾與一個手動觸發的 workflow。授權照 LC-1 嚴格判，Xberg 只要帶了一個白名單外的元件就不會進到量測，量測的數字也就不會有。
+評估多了一個不屬於產品的資料夾與一個手動觸發的 workflow。Xberg 1.5.4 照 LC-1 嚴格判不過，所以沒有離線實測與量測的數字，H-15、字元守恆與時間都不知道。
+
+Xberg 的預建套件是固定的，TOME 拿掉不了裡面的 ICU4X 或內嵌的字型。要讓 Xberg 過 LC-1，得靠上游換掉這些相依，或自己從原始碼編一份、拿掉帶進它們的功能；做不做得到沒有查過。要繼續走不需要 Python 的路，得先由維護者決定引擎用什麼授權門檻（Open Questions）。`evals/xberg/` 照第 4 項先留著。
 
 ## 替代方案
 
@@ -60,4 +90,6 @@ depends-on: [ADR-0016, ADR-0039, ADR-0043, ADR-0064, ADR-0068, ADR-0077, ADR-008
 
 ## Open Questions
 
-- [ ] 授權審查的結果（第 10 項）。
+- [ ] 要不要繼續評估 Xberg。照第 2 項，評估停在授權。
+  * 執行 session 的建議：引擎改用 ADR-0016 第 2 項原本對獨立行程引擎的規則判（AGPL、GPL、非商業、OpenRAIL 不隨附），寫成新的 ADR。Windows 版沒有這幾類授權，可以進到離線實測；Linux 版的 LGPL-3.0 libheif 與 libde265 另外決定。理由：LC-1 的白名單管的是主程式同一個行程的相依（ADR-0016 第 1 項）；Docling 的環境本來就帶著聲明過的專有元件 Intel oneMKL（ADR-0087），引擎從來沒有用 LC-1 的白名單判過。
+  * 不繼續的話，移除 Python 回到方案 A（只留 uv 管理的 CPython）或方案 B（容器）。
