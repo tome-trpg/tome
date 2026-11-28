@@ -23,6 +23,11 @@
       "type": "integer",
       "minimum": 0
     },
+    "realtime_retention_days": {
+      "description": "The longest a real-time request stays with the provider. Without it, TOME names no number for real-time mode.",
+      "type": "integer",
+      "minimum": 0
+    },
     "estimate": {
       "description": "Proposals until a trial run measures them.",
       "type": "object",
@@ -125,6 +130,11 @@
             "over_tokens": { "type": "integer", "minimum": 1 },
             "price": { "$ref": "#/$defs/price" }
           }
+        },
+        "retention_days": {
+          "description": "How long the provider requires data sent to this model to be kept, in batch and real-time mode alike.",
+          "type": "integer",
+          "minimum": 0
         },
         "thinking": {
           "description": "How main translation turns thinking down on this model.",

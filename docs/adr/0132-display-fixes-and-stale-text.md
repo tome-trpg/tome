@@ -41,6 +41,8 @@ ADR-0130 第 10、21 項把它們跟白皮書、README 停在 M2 的文字排進
 
    即時模式的天數沒有查證過的來源，寫數字就是沒量測的主張（ADR-0068）。要不要在供應商設定檔登記即時模式的天數，跟 049 重新查證價目表時一起看。`estimate.done` 與 `scan.estimate` 的 `params` 因此不再有 `retention`；`--json` 的 `data.retention_days` 不變，外層不變（ADR-0082 第 11 項）。
 
+   2026-11-29 由 ADR-0145 第 3 項修改：供應商設定檔登記即時模式最長 30 天、Fable 5.1 與 5.2 要求 30 天；估價依模式與模型印天數，即時模式改用新的 `estimate.retention_realtime_days`，`estimate.retention_realtime` 只在沒有登記天數時使用；訊息用「最長」並說被標記的內容可能保留更久。`data.retention_days` 改為算出的天數，沒有登記時是 `null`。這一項的兩個斷言移到 ADR-0145。
+
 **`tome run` 的重複（(b)）**
 
 2. 修改 ADR-0127 第 9 項：`tome run` 的 `findings` 照樣依序放各步的發現，但代碼、等級、參數都相同的只留最後一次；`chapters.levels` 不論參數只留最後一次。所以預算與分章層級出現在翻譯的估價旁邊，是這次寫進 `book.yaml` 之後的值。單獨的指令不變，`data.stages` 裡各步的 `data` 也不變。
@@ -94,8 +96,6 @@ ADR-0130 第 10、21 項把它們跟白皮書、README 停在 M2 的文字排進
 
 ## 驗證
 
-<!-- @assert-count target="src/cli/messages/zh-TW.json" symbol="estimate.retention_realtime" expected="1" comments="include" reason="第 1 項：即時模式的保留期是自己的發現" -->
-<!-- @assert-count target="src/cli/messages/zh-TW.json" symbol="批次資料最多在供應商端保留 {retention} 天" expected="2" comments="include" reason="第 1 項：只剩 estimate.retention 與 provider.listed，估價的訊息不再接這一句" -->
 <!-- @assert-count target="src/core/pipeline.ts" symbol="findings: once([...findings, ...last])," expected="1" reason="第 2 項：tome run 的發現只留最後一次" -->
 <!-- @assert-absence target="src/core/batch.ts" symbol="onBatchSent?.(row.id" reason="第 3 項：進度不印 batch 表的列號" -->
 <!-- @assert-absence target="src/core/scan.ts" symbol="onBatchSent?.(row.id" reason="第 3 項：Pass 0 的進度也不印列號" -->
@@ -131,5 +131,5 @@ ADR-0130 第 10、21 項把它們跟白皮書、README 停在 M2 的文字排進
 
 ## Open Questions
 
-- [ ] 即時模式的資料保留期要不要查證、登記在供應商設定檔，跟 049 重新查證價目表時一起看（第 1 項）。
+- [x] 即時模式的資料保留期要不要查證、登記在供應商設定檔，跟 049 重新查證價目表時一起看（第 1 項）。2026-11-29 查證並登記，見 ADR-0145 第 3 項。
 - [ ] 042 改過的行用 `mutation-lines` 跑的結果，合併後在 main 上跑，存活的在 043 開頭補測試，寫進 043 的 ADR（第 11 項）。

@@ -437,25 +437,67 @@ describe('lintPack', () => {
       ]);
     });
 
-    it('names each required notice that is missing from an ORC pack', async () => {
+    // ORC Notice 要逐字照第 III 節 a 項的範本，換行與連續的空白不算差異（ADR-0145）。
+    const ORC_NOTICE =
+      'This product is licensed under the ORC License located at the Library of Congress at TX 9-307-067 and available online at various locations. All warranties are disclaimed as set forth therein.';
+
+    function orcPack(notice: string): { home: string; location: PackLocation } {
       const { home, location } = sampleCopy();
       writeFileSync(join(location.dir, 'pack.yaml'), manifest('sample-pack').replace('UNLICENSED', 'ORC'));
       writeFileSync(join(location.dir, 'LICENSE'), 'ORC License\n');
-      writeFileSync(
-        join(location.dir, 'NOTICE'),
-        'This product is licensed under the ORC License held in the Library of Congress at TX 9-307-067.\n',
-      );
+      writeFileSync(join(location.dir, 'NOTICE'), notice);
+      return { home, location };
+    }
+
+    async function missing(notice: string): Promise<unknown[]> {
+      const { home, location } = orcPack(notice);
       const findings = await lintPack(home, location, { public: true, targetLang: 'zh-TW' });
-      expect(findings.filter((item) => item.code === 'pack.missing_notice').map((item) => item.params['phrase'])).toEqual([
-        'Licensed Material',
-        'Reserved Material',
-      ]);
+      return findings.filter((item) => item.code === 'pack.missing_notice').map((item) => item.params['phrase']);
+    }
+
+    it('names each required notice that is missing from an ORC pack', async () => {
+      expect(
+        await missing('This product is licensed under the ORC License held in the Library of Congress at TX 9-307-067.\n'),
+      ).toEqual([ORC_NOTICE, 'Reserved Material', 'Expressly Designated Licensed Material']);
+    });
+
+    it('takes the ORC Notice word for word, however its lines wrap', async () => {
+      const wrapped = ORC_NOTICE.replace(' at the Library', '\nat the Library').replace(' All warranties', '\n  All warranties');
+      const sections = '\nReserved Material Notice\nNone.\n\nExpressly Designated Licensed Material\nAll of it.\n';
+      expect(await missing(`ORC Notice\n${ORC_NOTICE}\n${sections}`)).toEqual([]);
+      expect(await missing(`ORC Notice\n${wrapped}\n${sections}`)).toEqual([]);
+    });
+
+    it('refuses a notice that changes a word of the template', async () => {
+      const sections = '\nReserved Material Notice\nNone.\n\nExpressly Designated Licensed Material\nAll of it.\n';
+      for (const changed of [
+        ORC_NOTICE.replace('located at', 'held in'),
+        ORC_NOTICE.replace('various locations.', 'various locations including example.com and others.'),
+        ORC_NOTICE.replace('All warranties', 'Any warranties'),
+      ]) {
+        expect(await missing(`ORC Notice\n${changed}\n${sections}`)).toEqual([ORC_NOTICE]);
+      }
     });
 
     it('treats an empty notice as missing', async () => {
       const { home, location } = sampleCopy();
       writeFileSync(join(location.dir, 'NOTICE'), '  \n');
-      expect(failures(await lintPack(home, location, { public: true, targetLang: 'zh-TW' }))).toEqual(['pack.missing_file']);
+      const findings = await lintPack(home, location, { public: true, targetLang: 'zh-TW' });
+      expect(failures(findings)).toEqual(['pack.missing_file']);
+      expect(findings.find((item) => item.code === 'pack.missing_file')?.params).toEqual({ file: 'NOTICE' });
+    });
+
+    it('fails a pack that leaves a required notice out', async () => {
+      const { home, location } = orcPack('ORC Notice\nNone.\n');
+      const findings = await lintPack(home, location, { public: true, targetLang: 'zh-TW' });
+      const missing = findings.filter((item) => item.code === 'pack.missing_notice');
+      expect(missing.map(({ level }) => level)).toEqual(['fail', 'fail', 'fail']);
+    });
+
+    it('counts a space between two words, even though runs of spaces and line breaks do not count', async () => {
+      const sections = '\nReserved Material Notice\nNone.\n\nExpressly Designated Licensed Material\nAll of it.\n';
+      const runTogether = ORC_NOTICE.replace('located at', 'locatedat');
+      expect(await missing(`ORC Notice\n${runTogether}\n${sections}`)).toEqual([ORC_NOTICE]);
     });
   });
 

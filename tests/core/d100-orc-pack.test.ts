@@ -62,16 +62,35 @@ describe('the d100-orc pack', () => {
   });
 });
 
-// ORC 第 III 節的聲明與授權全文（ADR-0136）。聲明照 Chaosium 的寫法；全文是向美國著作權局註冊的定稿，
-// 不是 Chaosium 網站上標著 INTERIM、號碼還空著的暫定版。
+// ORC 第 III 節的聲明與授權全文（ADR-0136）。全文是向美國著作權局註冊的定稿，不是 Chaosium 網站上
+// 標著 INTERIM、號碼還空著的暫定版。ORC Notice 照第 III 節 a 項的範本逐字寫，d 項獨立成一段（ADR-0145）。
 describe('the notices of d100-orc', () => {
   it('names the license, the Licensed Material, how to credit the pack, and its Reserved Material', () => {
     const notice = file('NOTICE');
-    expect(notice).toContain('This product is licensed under the ORC License held in the Library of Congress at TX 9-307-067');
+    expect(notice).toContain(
+      'ORC Notice\nThis product is licensed under the ORC License located at the Library of Congress at TX 9-307-067 and available online at various locations. All warranties are disclaimed as set forth therein.\n',
+    );
+    expect(notice).not.toContain('held in');
     expect(notice).toContain('"Basic Roleplaying: Universal Game Engine," copyright © 2024 Chaosium Inc., by Jason Durall and Steve Perrin.');
     expect(notice).toContain('Please credit them as "TOME contributors".');
-    expect(notice).toContain('This pack contains no Reserved Material of the TOME contributors.');
+    expect(notice).toContain('Reserved Material Notice\nThis pack contains no Reserved Material of the TOME contributors.\n');
     expect(notice).toContain('This is not an official Chaosium product.');
+  });
+
+  it('designates the contributors\' content as Licensed Material in a section of its own', () => {
+    const notice = file('NOTICE');
+    expect(notice).toContain(
+      'Expressly Designated Licensed Material\nThe TOME contributors offer all of their content in this pack to prospective licensees under the ORC License as Licensed Material, including the Traditional Chinese translations of terms, the detection patterns and the examples.\n',
+    );
+    expect(notice).not.toContain('All of its content is offered as Licensed Material');
+  });
+
+  it('copies the ORC Notice of the license word for word', () => {
+    const template = file('LICENSE').match(/following statement designating the location and the terms of this ORC\nLicense:\n([\s\S]+?therein\.)\n/u)?.[1];
+    expect(template?.replace(/\s+/gu, ' ')).toBe(
+      'This product is licensed under the ORC License located at the Library of Congress at TX 9-307-067 and available online at various locations. All warranties are disclaimed as set forth therein.',
+    );
+    expect(file('NOTICE')).toContain(template?.replace(/\s+/gu, ' '));
   });
 
   it('carries the registered text of the license in full', () => {
