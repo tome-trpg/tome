@@ -5,7 +5,7 @@ TOME (TRPG Omnilingual Markdown Engine) is a command-line tool that runs locally
 [繁體中文](README.md)
 
 > [!IMPORTANT]
-> **Status: in development, not yet released.** TOME can parse a book, translate it, and write the result as an Obsidian vault you can read, but npm still holds only a placeholder version with no code. See [Development status](#development-status) for the state of each feature.
+> **Status: for the maintainer's own use; no package is provided.** TOME is not published to npm and has no GitHub Releases. The code is public and can be installed from source as described in [Installation](#installation). TOME can parse a book, translate it, and write the result as an Obsidian vault you can read. See [Development status](#development-status) for the state of each feature.
 
 ## Overview
 
@@ -23,7 +23,7 @@ The following features are design goals. See [Development status](#development-s
 
 | Feature | Description |
 | :--- | :--- |
-| Local parsing | PDFs and page images are processed locally and never leave the user's computer. Only masked text is sent out. |
+| Local parsing | PDFs and page images are processed locally and never leave the user's computer. See [Before you use TOME](#before-you-use-tome) for the text sent to the LLM API and how long it is kept. |
 | Dice and number protection | Dice notation and formulas are masked before translation, and numbers are checked afterwards by a verification step that uses no tokens. |
 | Consistent terminology | Proper nouns are extracted before translation, and the high-impact ones are reviewed by a person before translation starts. |
 | Cost control | The cost is estimated locally before translation starts. A budget limit is required, and work stops when it is reached. |
@@ -68,18 +68,47 @@ The following are outside the scope of TOME:
 
 TOME is intended only for books the user owns. Translations are for personal use and must not be distributed.
 
+## Before you use TOME
+
+Please read the following before using TOME. The provider retention periods follow Anthropic's official documentation as checked on 2026-11-29. The provider may change them, so its policy at the time applies.
+
+* **Ownership and terms**: Make sure you lawfully own the books you process, and follow your local law, the terms of your purchase, and the LLM provider's terms of use.
+* **Original text is sent**: When extracting proper nouns (Pass 0), TOME sends each candidate term with up to two sentences of the original text around it, and sends the table of contents and the opening text to produce the book summary. None of this text is masked. The main translation replaces only dice notation, page numbers, and terms kept in the original language with placeholders, and sends the rest of the text as it is.
+* **Personal data check**: Before each request is sent, TOME compares it with the names, email addresses, order numbers, and other data the user lists under `pii` in `tome.yaml`, and does not send a request that matches. An empty list only produces a warning and blocks nothing. The check exists to keep personal data from leaking; it does not remove watermarks.
+* **Offline setting of the parsing engine**: Docling is kept offline by environment variables. TOME has no network sandbox and cannot guarantee that the parsing engine never tries to connect.
+* **Data retention at the provider**:
+  * Batch mode: data is kept at the provider for up to 29 days. TOME calls the provider's delete function after collecting the results.
+  * Real-time mode: data is kept at the provider for up to 30 days. TOME cannot delete data sent in real-time mode.
+  * Fable models: the provider requires 30-day retention, in both batch and real-time mode.
+  * Content flagged by the provider's safety systems is kept for up to 2 years.
+  * When prompt caching is on, the provider holds cache data for the system prompt in memory while the cache is valid (5 minutes or 1 hour). The system prompt contains the book summary.
+* **Spending limit and a dedicated key**: TOME stops when it reaches the budget limit. Also set a spending limit in the provider's console as a second safeguard, and create a dedicated API key for TOME.
+
 ## Requirements
 
-* Node.js 24 or later.
+* Node.js 24 or later. npm comes with Node.js.
+* Git, to install from source.
 * [uv](https://docs.astral.sh/uv/), only when installing a parsing engine.
 
 ## Installation
 
-TOME has no official release yet. After the first release, it can be installed with:
+TOME provides no package. Install it from source. `tome-trpg@0.0.0` on npm is only a placeholder that reserves the name and contains no code.
+
+Run the following commands in order:
 
 ```bash
-npm install -g tome-trpg
+git clone https://github.com/tome-trpg/tome.git
+cd tome
+npm ci --ignore-scripts
+npm run build
+npm link --ignore-scripts
 ```
+
+After that, `tome` runs from any folder. Keep workspaces in a folder outside this repository.
+
+To update, run `git pull` in the repository folder, then run `npm ci --ignore-scripts` and `npm run build` again.
+
+TOME can also run without building; see the [contributing guide](CONTRIBUTING.md).
 
 > [!WARNING]
 > Do not run `npx tome`. The `tome` package on npm belongs to another author and is unrelated to this project.
@@ -92,7 +121,7 @@ All project documents other than this README are written in Traditional Chinese.
 | :--- | :--- |
 | [Whitepaper](docs/WHITEPAPER.md) | System design and rationale |
 | [Architecture decision records](docs/adr) | The background and outcome of each decision |
-| [Changelog](CHANGELOG.md) | Changes in each version |
+| [Changelog](CHANGELOG.md) | Changes, grouped by git tag |
 | [Contributing guide](CONTRIBUTING.md) | Development environment and contribution rules |
 | [Security policy](SECURITY.md) | How to report a security vulnerability |
 
@@ -104,6 +133,6 @@ TOME is an independent project. It is not affiliated with or endorsed by any tab
 
 ## Contributing
 
-Issues and pull requests are welcome. Please read the [contributing guide](CONTRIBUTING.md) before submitting one.
+Issues and pull requests are accepted, but this is the maintainer's own project and there is no promise of a reply or action. Please read the [contributing guide](CONTRIBUTING.md) before submitting one.
 
 **Do not post text or translations from any commercial book.** Use a synthetic example when reporting a problem. Report security issues as described in the [security policy](SECURITY.md).

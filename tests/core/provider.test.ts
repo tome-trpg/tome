@@ -3,9 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import {
   findModel,
+  listProviders,
   loadProvider,
   priceFinding,
   priceFor,
+  retentionDays,
+  retentionListing,
   thinkingParams,
   type Provider,
 } from '../../src/core/provider.ts';
@@ -43,6 +46,98 @@ describe('providers/anthropic.yaml', () => {
   it('refuses extra fields, so a typo cannot slip through', () => {
     const value = parse(readFileSync('providers/anthropic.yaml', 'utf8')) as Record<string, unknown>;
     expect(validateProvider({ ...value, api_key: 'x' }).ok).toBe(false);
+  });
+
+  // 2026-11-29 重新查證，價格都沒變（ADR-0145）。
+  it('was checked against the official page on 2026-11-29', () => {
+    expect(profile.verified).toBe('2026-11-29');
+  });
+
+  // API 資料保留頁、批次頁與隱私中心，2026-11-29（ADR-0145）。
+  it('keeps a batch 29 days and a real-time request up to 30, and Fable 30 days in either mode', () => {
+    expect(profile.retention_days).toBe(29);
+    expect(profile.realtime_retention_days).toBe(30);
+    const required = profile.models.filter((item) => item.retention_days !== undefined);
+    expect(required.map(({ id, retention_days }) => [id, retention_days])).toEqual([
+      ['claude-fable-5-1', 30],
+      ['claude-fable-5-2', 30],
+    ]);
+  });
+});
+
+describe('the retention fields of tome-provider/1 (ADR-0145)', () => {
+  const value = parse(readFileSync('providers/anthropic.yaml', 'utf8')) as Record<string, unknown> & {
+    models: Record<string, unknown>[];
+  };
+
+  it('leaves both fields out without complaint', () => {
+    const { realtime_retention_days: _gone, ...rest } = value;
+    const models = value.models.map(({ retention_days: _none, ...model }) => model);
+    expect(validateProvider({ ...rest, models }).ok).toBe(true);
+  });
+
+  it.each([-1, 1.5, '30'])('refuses %j days for real-time mode', (bad) => {
+    expect(validateProvider({ ...value, realtime_retention_days: bad }).ok).toBe(false);
+  });
+
+  it.each([-1, 1.5, '30'])('refuses %j days on a model', (bad) => {
+    const [first, ...others] = value.models;
+    expect(validateProvider({ ...value, models: [{ ...first, retention_days: bad }, ...others] }).ok).toBe(false);
+  });
+
+  it('takes zero days', () => {
+    const [first, ...others] = value.models;
+    const models = [{ ...first, retention_days: 0 }, ...others];
+    expect(validateProvider({ ...value, realtime_retention_days: 0, models }).ok).toBe(true);
+  });
+});
+
+describe('retentionDays (ADR-0145)', () => {
+  const { realtime_retention_days: _gone, ...unregistered } = profile;
+  const bare: Provider = unregistered;
+
+  it('gives the days of the mode for a model that requires none', () => {
+    expect(retentionDays(profile, 'batch', [model('claude-sonnet-5-5')])).toBe(29);
+    expect(retentionDays(profile, 'realtime', [model('claude-sonnet-5-5')])).toBe(30);
+  });
+
+  it('takes the longer of the mode and what the model requires', () => {
+    const long = { ...model('claude-sonnet-5-5'), retention_days: 45 };
+    expect(retentionDays(profile, 'batch', [model('claude-fable-5-2')])).toBe(30);
+    expect(retentionDays(profile, 'realtime', [long])).toBe(45);
+    expect(retentionDays(profile, 'batch', [{ ...model('claude-sonnet-5-5'), retention_days: 7 }])).toBe(29);
+  });
+
+  it('takes the longest of every model the text may go to', () => {
+    expect(retentionDays(profile, 'batch', [model('claude-sonnet-5-5'), model('claude-fable-5-1')])).toBe(30);
+    expect(retentionDays(profile, 'batch', [model('claude-fable-5-1'), model('claude-sonnet-5-5')])).toBe(30);
+  });
+
+  it('has no number for real-time mode when neither the provider nor the model gives one', () => {
+    expect(retentionDays(bare, 'realtime', [model('claude-sonnet-5-5')])).toBeNull();
+    expect(retentionDays(bare, 'realtime', [model('claude-fable-5-2')])).toBe(30);
+    expect(retentionDays(bare, 'batch', [model('claude-sonnet-5-5')])).toBe(29);
+  });
+
+  it('lists retention_days only on the models that require some', () => {
+    const [listed] = listProviders(new Date('2026-11-29T00:00:00Z')).data.providers;
+    const byId = new Map((listed?.models ?? []).map((item) => [item.id, item]));
+    expect(byId.get('claude-fable-5-2')?.retention_days).toBe(30);
+    expect(Object.keys(byId.get('claude-sonnet-5-5') ?? {})).not.toContain('retention_days');
+    expect(Object.keys(byId.get('claude-haiku-5-5') ?? {})).not.toContain('retention_days');
+  });
+
+  it('lists the batch days alone when real-time mode has none', () => {
+    expect(retentionListing(bare)).toEqual({
+      code: 'provider.retention_batch_only',
+      level: 'info',
+      params: { id: 'anthropic', batch: '29' },
+    });
+    expect(retentionListing(profile)).toEqual({
+      code: 'provider.retention',
+      level: 'info',
+      params: { id: 'anthropic', batch: '29', realtime: '30' },
+    });
   });
 });
 

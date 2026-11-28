@@ -46,6 +46,7 @@ import {
   findModel,
   loadProvider,
   priceFinding,
+  retentionDays,
   thinkingParams,
   usd,
   type LoadedProvider,
@@ -733,7 +734,7 @@ function planData(plan: BookPlan): Readonly<Record<string, unknown>> {
     chars: plan.chars,
     low_usd: plan.estimate.low_usd,
     high_usd: plan.estimate.high_usd,
-    retention_days: plan.provider.profile.retention_days,
+    retention_days: planRetention(plan.mode, plan),
     chapter_level: plan.level,
     book_patterns: plan.bookPatterns,
     calibrated: plan.calibration !== null,
@@ -753,14 +754,28 @@ function planParams(plan: BookPlan): Readonly<Record<string, string>> {
   };
 }
 
+/** 估價會送到的模型：主模型，加上拒答時改送的模型。 */
+export interface RetentionPlan {
+  readonly model: ProviderModel;
+  readonly fallback: ProviderModel | null;
+  readonly provider: LoadedProvider;
+}
+
+/** 這次估價的資料在供應商端最長保留幾天；`--json` 的 `retention_days` 也用它（ADR-0145）。 */
+export function planRetention(mode: RequestMode, { model, fallback, provider }: RetentionPlan): number | null {
+  return retentionDays(provider.profile, mode, fallback === null ? [model] : [model, fallback]);
+}
+
 /**
- * 估價時說資料在供應商端留多久（DC-3）。供應商設定檔只登記了批次的天數，即時模式不寫天數，
- * 只說以供應商的政策為準。翻譯與 Pass 0 的估價共用（ADR-0132）。
+ * 估價時說資料在供應商端留多久（DC-3）。天數取模式與模型較長的那個；即時模式沒登記天數時，
+ * 只說以供應商的政策為準。翻譯、試翻與 Pass 0 的估價共用（ADR-0132、ADR-0145）。
  */
-export function retentionFinding(mode: RequestMode, provider: Provider): Finding {
-  return mode === 'batch'
-    ? finding('estimate.retention', 'info', { retention: String(provider.retention_days) })
-    : finding('estimate.retention_realtime', 'info');
+export function retentionFinding(mode: RequestMode, plan: RetentionPlan): Finding {
+  const days = planRetention(mode, plan);
+  if (days === null) return finding('estimate.retention_realtime', 'info');
+  return finding(mode === 'batch' ? 'estimate.retention' : 'estimate.retention_realtime_days', 'info', {
+    retention: String(days),
+  });
 }
 
 export interface EstimateOptions {
@@ -880,7 +895,7 @@ export async function estimateLocked(options: EstimateOptions): Promise<PlanOutc
     const summary =
       plan.requests.length === 0
         ? [finding('estimate.nothing', 'info')]
-        : [finding('estimate.done', 'info', planParams(plan)), retentionFinding(plan.mode, plan.provider.profile)];
+        : [finding('estimate.done', 'info', planParams(plan)), retentionFinding(plan.mode, plan)];
     const budget = book.config.budget_usd;
     const spent = spentUsd(store);
     const { confirmed, findings: decided } = confirmation(store, plan, budget, spent, confirm);

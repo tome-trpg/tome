@@ -46,6 +46,8 @@ amends: [ADR-0061]
 8. **resistance roll 譯「抗衡檢定」，Resistance Table 譯「抗衡表」**；opposed roll 譯「對抗檢定」、opposed skill roll 譯「技能對抗檢定」。整份文件 resistance roll 出現 222 次、Resistance Table 43 次、opposed roll 6 次，另有約 46 處其他的 opposed，兩種都有，所以分開。Creatures 只有 resistance roll，這個回合只收它；Resistance Table 與兩種 opposed 留給之後的章。
 9. **授權與聲明**：`LICENSE` 放第 2 項的定稿全文，文字照 PDF 的文字層，只修正抽字留下的空白與合併的欄位，字詞逐字對過。`NOTICE` 照 Chaosium 網頁的寫法放 ORC 聲明與署名，我們的署名寫「TOME 的貢獻者（TOME contributors）」；這個包沒有自己保留的部分，全部照 ORC 授權提供；寫明不是 Chaosium 的官方產品、沒有背書。`NOTICE` 列的商標有出處：「Basic Roleplaying is the trademark of Chaosium Inc.」在內容文件第 1 頁（版權頁）；Call of Cthulhu、Chaosium、Fantasy World、Futureworld、Pendragon、RuneQuest、Superworld 在 Chaosium 的 [ORC License 頁](https://www.chaosium.com/orc-license/)。不放「Powered by BRP」標誌或任何圖檔；商標與世界設定的專有名詞不收進詞條。
 
+   2026-11-29 由 ADR-0145 第 5 項修改：ORC Notice 改照授權第 III 節 a 項的範本逐字寫（「located at」，不列網址）；「全部照 ORC 授權提供」從 Reserved Material Notice 移到獨立的「Expressly Designated Licensed Material」一段（第 III 節 d 項）。這一項的 `held in` 與「TOME contributors」兩個斷言移到 ADR-0145。
+
 **登記、驗證與量測**
 
 10. **修改 ADR-0061 第 2、4 項的做法**：`tests/fixtures/SOURCES.yaml` 加 `external` 一段，登記 repo 外的公開素材，每筆寫 ID、網址、檔名、授權、位元組數、SHA-256、取得日期；`tests/tools/fixtures.test.ts` 查欄位，也查這些檔不在 repo 裡。現在登記第 1 項的內容文件（ORC）與第 2 項的授權定稿（Azora Law 在 AxE 裡把條文獻給公有領域）。
@@ -69,8 +71,6 @@ amends: [ADR-0061]
 <!-- @assert-count target="systems/d100-orc/pack.yaml" symbol="extends: generic" expected="1" reason="第 4 項：繼承 generic" -->
 <!-- @assert-count target="systems/d100-orc/LICENSE" symbol="ORC LICENSE FINAL" expected="1" reason="第 2、9 項：註冊的定稿" -->
 <!-- @assert-count target="systems/d100-orc/LICENSE" symbol="number TBD" expected="0" reason="第 2 項：不是暫定版" -->
-<!-- @assert-count target="systems/d100-orc/NOTICE" symbol="held in the Library of Congress at TX 9-307-067" expected="1" reason="第 9 項：照 Chaosium 的寫法" -->
-<!-- @assert-count target="systems/d100-orc/NOTICE" symbol="TOME contributors" expected="3" reason="第 9 項：我們的署名與沒有自己保留的部分" -->
 <!-- @assert-count target="systems/d100-orc/roles.yaml" symbol="style: 保留所有數字與欄位順序，只翻譯標籤。" expected="1" reason="第 6 項：照抄 generic" -->
 <!-- @assert-count target="systems/d100-orc/glossary.yaml" symbol="target: 抗衡檢定" expected="1" reason="第 8 項：resistance roll" -->
 <!-- @assert-count target="systems/d100-orc/glossary.yaml" symbol="opposed" expected="0" reason="第 8 項：opposed roll 留給之後的章" -->

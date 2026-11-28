@@ -58,6 +58,7 @@ import {
   REQUEST_UNITS,
   parseBudget,
   piiRulesOf,
+  planRetention,
   retentionFinding,
   type MessagesBody,
   type PlanOutcome,
@@ -1023,7 +1024,7 @@ function estimateData(plan: ScanPlan): Readonly<Record<string, unknown>> {
     requests: plan.works.length,
     low_usd: plan.estimate.low_usd,
     high_usd: plan.estimate.high_usd,
-    retention_days: plan.provider.profile.retention_days,
+    retention_days: planRetention(plan.mode, plan),
   };
 }
 
@@ -1089,7 +1090,7 @@ export async function scanLocked(options: ScanOptions): Promise<PlanOutcome> {
     const nothing = plan.works.length === 0 && outstanding === 0;
     const shownEstimate = nothing
       ? [finding('scan.nothing', 'info')]
-      : [finding('scan.estimate', 'info', estimateParams(plan)), retentionFinding(mode, plan.provider.profile)];
+      : [finding('scan.estimate', 'info', estimateParams(plan)), retentionFinding(mode, plan)];
     const spent = spentUsd(store);
     const limit = book.config.budget_usd;
     const money = limit === undefined ? [] : [finding('estimate.budget', 'info', { budget: usd(limit), spent: usd(spent) })];

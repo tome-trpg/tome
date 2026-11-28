@@ -325,7 +325,7 @@ async function prepare(options: TrialOptions, override: PlanOverride): Promise<P
     };
     const shownFindings = [
       finding('trial.estimate', 'info', params),
-      retentionFinding(mode, plan.provider.profile),
+      retentionFinding(mode, plan),
       ...money,
       ...warnings,
       ...(stale.level === 'warn' ? [stale] : []),

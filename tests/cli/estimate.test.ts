@@ -47,19 +47,47 @@ describe('tome estimate (ADR-0103)', () => {
     expect(done).toMatchObject({ level: 'info', params: { model: MODEL, units: '3', requests: '1' } });
     expect(output.findings.find((item) => item.code === 'estimate.retention')).toMatchObject({ level: 'info', params: { retention: '29' } });
     expect(codes(output)).not.toContain('estimate.retention_realtime');
+    expect(codes(output)).not.toContain('estimate.retention_realtime_days');
+    const { io, stdout } = lib.session();
+    await run(['estimate', 'book'], io);
+    expect(stdout()).toContain(
+      '批次資料在供應商端最長保留 29 天；被供應商的安全系統標記的內容可能保留更久，以供應商的政策為準。',
+    );
   });
 
-  // 供應商設定檔只登記批次的保留天數，即時模式不寫天數（ADR-0132）。
-  it('gives no retention in days for realtime, only that the provider policy decides', async () => {
+  // 即時模式登記了最長 30 天，訊息說天數，不再只說以供應商的政策為準（ADR-0145，修改 ADR-0132 第 1 項）。
+  it('gives the 30 days of real-time mode, and that flagged content may stay longer', async () => {
     const lib = await library();
     const { output } = await estimate(lib, '--realtime');
-    expect(codes(output)).toContain('estimate.retention_realtime');
+    expect(output.data).toMatchObject({ mode: 'realtime', retention_days: 30 });
     expect(codes(output)).not.toContain('estimate.retention');
-    expect(output.findings.find((item) => item.code === 'estimate.retention_realtime')).toMatchObject({ level: 'info', params: {} });
+    expect(codes(output)).not.toContain('estimate.retention_realtime');
+    expect(output.findings.find((item) => item.code === 'estimate.retention_realtime_days')).toMatchObject({
+      level: 'info',
+      params: { retention: '30' },
+    });
     const { io, stdout } = lib.session();
     await run(['estimate', 'book', '--realtime'], io);
-    expect(stdout()).toContain('以供應商的政策為準');
-    expect(stdout()).not.toContain('保留 29 天');
+    expect(stdout()).toContain(
+      '即時模式的資料在供應商端最長保留 30 天；被供應商的安全系統標記的內容可能保留更久，以供應商的政策為準。',
+    );
+  });
+
+  // Fable 是 Covered Model，供應商要求保留 30 天，批次也比 29 天長（ADR-0145）。
+  it('gives Fable 30 days in batch mode too', async () => {
+    const lib = await library({ config: 'translator_model: claude-fable-5-2\npii: [Forged Buyer]\n' });
+    const { output } = await estimate(lib);
+    expect(output.data).toMatchObject({ mode: 'batch', retention_days: 30 });
+    expect(output.findings.find((item) => item.code === 'estimate.retention')?.params).toEqual({ retention: '30' });
+  });
+
+  it('counts the fallback model, which may get the same text', async () => {
+    const lib = await library({
+      config: `translator_model: ${MODEL}\nfallback_model: claude-fable-5-1\npii: [Forged Buyer]\n`,
+    });
+    const { output } = await estimate(lib);
+    expect(output.data).toMatchObject({ model: MODEL, retention_days: 30 });
+    expect(output.findings.find((item) => item.code === 'estimate.retention')?.params).toEqual({ retention: '30' });
   });
 
   it('says nothing about retention when there is nothing to send', async () => {
@@ -75,6 +103,7 @@ describe('tome estimate (ADR-0103)', () => {
       expect(output.findings.find((item) => item.code === 'estimate.nothing')?.level).toBe('info');
       expect(found).not.toContain('estimate.retention');
       expect(found).not.toContain('estimate.retention_realtime');
+      expect(found).not.toContain('estimate.retention_realtime_days');
     }
   });
 

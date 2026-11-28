@@ -58,8 +58,42 @@ describe('tome provider list (ADR-0106)', () => {
     const { exit, output } = await list();
     expect(exit).toBe(0);
     expect(messages(output)[0]).toBe(
-      `anthropic：端點 ${profile.endpoint}，批次資料最多在供應商端保留 ${profile.retention_days} 天。以下是 TOME 知道怎麼呼叫的模型，不是推薦，尚未經過盲評。`,
+      `anthropic：端點 ${profile.endpoint}。以下是 TOME 知道怎麼呼叫的模型，不是推薦，尚未經過盲評。`,
     );
+  });
+
+  // 保留天數另成一行，不說「最多」而說「最長」，並說被標記的內容可能更久（ADR-0145）。
+  it('says next how long the provider keeps a batch and a real-time request', async () => {
+    const { output } = await list();
+    expect(output.findings[1]).toEqual({
+      code: 'provider.retention',
+      level: 'info',
+      params: { id: 'anthropic', batch: '29', realtime: '30' },
+      message:
+        'anthropic：批次資料在供應商端最長保留 29 天，即時模式最長 30 天；被供應商的安全系統標記的內容可能保留更久，以供應商的政策為準。',
+    });
+  });
+
+  it('gives every line as information, so the list never fails', async () => {
+    const { output } = await list();
+    const lines = output.findings.filter(({ code }) => code !== 'prices.ok');
+    expect(lines.length).toBeGreaterThan(profile.models.length);
+    expect(lines.every(({ level }) => level === 'info')).toBe(true);
+    for (const code of ['provider.listed', 'provider.retention', 'provider.model', 'provider.long_prompt', 'provider.model_retention']) {
+      expect(lines.some((item) => item.code === code)).toBe(true);
+    }
+  });
+
+  it('says right after each Fable model that the provider requires 30 days, and nothing for the others', async () => {
+    const { output } = await list();
+    const lines = messages(output);
+    for (const id of ['claude-fable-5-1', 'claude-fable-5-2']) {
+      const line = `${id}：供應商要求這個模型的資料保留 30 天，批次與即時模式都適用。`;
+      expect(lines).toContain(line);
+      expect(lines[lines.indexOf(line) - 1]?.startsWith(`${id}：即時 `)).toBe(true);
+    }
+    const required = output.findings.filter(({ code }) => code === 'provider.model_retention').map(({ params }) => params['model']);
+    expect(required).toEqual(['claude-fable-5-1', 'claude-fable-5-2']);
   });
 
   it('has one line for each model, in the order of the file', async () => {
@@ -152,9 +186,19 @@ describe('the data of tome provider list (ADR-0106)', () => {
       id: 'anthropic',
       endpoint: profile.endpoint,
       verified: profile.verified,
-      retention_days: profile.retention_days,
+      retention_days: 29,
+      realtime_retention_days: 30,
     });
-    expect(Object.keys(provider ?? {}).sort()).toEqual(['endpoint', 'id', 'models', 'retention_days', 'verified']);
+    expect(Object.keys(provider ?? {}).sort()).toEqual([
+      'endpoint',
+      'id',
+      'models',
+      'realtime_retention_days',
+      'retention_days',
+      'verified',
+    ]);
+    const fable = provider?.models.find(({ id }) => id === 'claude-fable-5-2');
+    expect(fable?.['retention_days']).toBe(30);
     expect(provider?.models.map(({ id }) => id)).toEqual(profile.models.map(({ id }) => id));
   });
 

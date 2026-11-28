@@ -2,6 +2,8 @@
 
 本文件說明參與 TOME 開發時必須遵守的規則，以及開發環境的設定方式。系統設計請參閱[白皮書](docs/WHITEPAPER.md)，個別決策請參閱[架構決策紀錄（ADR）](docs/adr)。
 
+TOME 是維護者自用的專案，不發佈套件（[ADR-0143](docs/adr/0143-no-public-release.md)）。Issue 與 Pull Request 不保證回覆或處理。
+
 ## 內容限制
 
 **Issue、Pull Request、測試與規則包都不得包含任何商業書籍的文字或譯文**，截圖與簡短引用也包括在內。

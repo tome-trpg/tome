@@ -6,10 +6,15 @@ id: anthropic
 endpoint: https://api.anthropic.com
 
 # 讀官方價目頁的日子，滿 60 天會警告。頁面沒有生效日，所以 effective 也填這天（ADR-0103）。
-verified: 2026-11-02
+# 2026-11-29 重新查證，價格都沒變，各模型的 effective 不動（ADR-0145）。
+verified: 2026-11-29
 
 # Batch 結果在供應商端保留的天數，估價時顯示（DC-3）。
 retention_days: 29
+
+# 即時模式最長的保留天數。隱私中心的商業資料保留政策寫 30 天內刪除；API 資料保留頁寫預設不保留，
+# 也在這個上限內（ADR-0145）。
+realtime_retention_days: 30
 
 # 全部是提案，M4 的試翻才依書校準（ADR-0103、H-13）。標籤、前綴與兩個餘裕依 M3 兩本書的帳本補上
 # （ADR-0134），只有 Sonnet 5.5 的數據。
@@ -97,6 +102,8 @@ models:
       cache_write_1h: 20
       batch_input: 5
       batch_output: 25
+    # Covered Model：供應商要求保留 30 天，批次與即時都適用（API 資料保留頁，2026-11-29，ADR-0145）。
+    retention_days: 30
     thinking:
       mode: none
       effort: low
@@ -116,6 +123,8 @@ models:
       cache_write_1h: 16
       batch_input: 4
       batch_output: 20
+    # Covered Model，同 Fable 5.1。
+    retention_days: 30
     thinking:
       mode: none
       effort: low
