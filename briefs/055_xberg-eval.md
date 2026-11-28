@@ -55,7 +55,7 @@ protectedFiles:
 
 ## Negative Scope
 
-* 不改產品：`src/**`、`engines/**`（包括 `engines/docling/**`）、產品預設值、`tome.yaml` 的引擎順序、根目錄的 `package.json` 與 `package-lock.json`。0.1.0 照 ADR-0130 與 brief 049 發佈 docling 2.140.0。
+* 不改產品：`src/**`、`engines/**`（包括 `engines/docling/**`）、產品預設值、`tome.yaml` 的引擎順序、根目錄的 `package.json` 與 `package-lock.json`。M4 收尾（0.1.0 這個里程碑，TOME 不發佈，ADR-0143）照舊用 docling 2.140.0。
 * 不決定要不要採用 Xberg。採用是另一個回合與 ADR。
 * 不碰 brief 049、050 與它們的共用筆記，也不碰 049 會改的 `README.md`、`CONTRIBUTING.md`、白皮書附錄 B、`systems/d100-orc/NOTICE`。白皮書只加 §9.1 的 ADR-0144 索引列。
 * repo、runner 與 artifact 都不放任何商業書的內容。維護者的書只在筆電上跑，只印數字，公開文件不寫書名。

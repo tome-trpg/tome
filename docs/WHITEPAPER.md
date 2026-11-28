@@ -1323,6 +1323,7 @@ M4 只有 Anthropic，所以這次比較 Anthropic 的模型，並涵蓋思考�
 | [ADR-0141](adr/0141-style-start-in-placeholder.md) | 樣式的起點落進佔位符 | M4 |
 | [ADR-0142](adr/0142-guard-block-on-failure.md) | 寫入防護失敗時擋下 | M4 |
 | [ADR-0143](adr/0143-no-public-release.md) | 不公開發佈，改為維護者自用 | M4 |
+| [ADR-0144](adr/0144-xberg-engine-evaluation.md) | Xberg 解析引擎評估 | M4 |
 
 ---
 

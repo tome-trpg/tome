@@ -2,14 +2,14 @@
 id: ADR-0144
 status: accepted
 date: 2026-11-29
-depends-on: [ADR-0016, ADR-0039, ADR-0043, ADR-0064, ADR-0068, ADR-0077, ADR-0081, ADR-0083, ADR-0085, ADR-0121, ADR-0130, ADR-0136]
+depends-on: [ADR-0016, ADR-0039, ADR-0043, ADR-0064, ADR-0068, ADR-0077, ADR-0081, ADR-0083, ADR-0085, ADR-0121, ADR-0130, ADR-0136, ADR-0143]
 ---
 
 # ADR-0144：Xberg 解析引擎評估
 
 ## 脈絡
 
-維護者在 2026-11-29 決定筆電上要完全移除 Python。TOME 唯一的 Python 是 Docling 轉接器 `engines/docling/main.py`，它用 uv 管理的 CPython 3.13 建 venv（ADR-0071、ADR-0085）。不需要 Python 的路，是換一個不用 Python 的解析引擎。ADR-0130 第 12 項把引擎評估排在 0.1.0 之後；維護者把評估提前，**只做評估**，產品照舊：0.1.0 照 ADR-0130 與 brief 049 發佈 docling 2.140.0。
+維護者在 2026-11-29 決定筆電上要完全移除 Python。TOME 唯一的 Python 是 Docling 轉接器 `engines/docling/main.py`，它用 uv 管理的 CPython 3.13 建 venv（ADR-0071、ADR-0085）。不需要 Python 的路，是換一個不用 Python 的解析引擎。ADR-0130 第 12 項把引擎評估排在 0.1.0 之後；維護者把評估提前，**只做評估**，產品照舊：M4 收尾（0.1.0 這個里程碑，TOME 不發佈，ADR-0143）照舊用 docling 2.140.0（ADR-0143 第 8 項）。
 
 第一個評估對象是 Xberg（原 Kreuzberg）：Rust 核心、MIT，版面模型是 ONNX，有 Node 綁定。2026-11-07 的書面調查把它列為候選，但沒有實測過，離線行為也沒驗證。
 
