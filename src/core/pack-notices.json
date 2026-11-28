@@ -5,7 +5,11 @@
   },
   "ORC": {
     "LICENSE": ["ORC License"],
-    "NOTICE": ["ORC License", "TX 9-307-067", "Licensed Material", "Reserved Material"]
+    "NOTICE": [
+      "This product is licensed under the ORC License located at the Library of Congress at TX 9-307-067 and available online at various locations. All warranties are disclaimed as set forth therein.",
+      "Reserved Material",
+      "Expressly Designated Licensed Material"
+    ]
   },
   "CC-BY-3.0": {
     "LICENSE": ["Creative Commons", "Attribution 3.0"],

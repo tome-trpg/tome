@@ -25,7 +25,9 @@ import {
   planRequests,
   REQUEST_CHARS,
   REQUEST_UNITS,
+  planRetention,
   requestBody,
+  retentionFinding,
   sizeRequest,
   splitRequest,
   UNIT_OUTPUT_TOKENS,
@@ -878,11 +880,41 @@ describe('the fingerprint of the translation estimate', () => {
   }
 
   it('leaves out the chapter level, the locked cards and the calibration when there are none', async () => {
-    // 指紋含供應商檔的雜湊；ADR-0139 補了 Fable 5.2，這兩個值跟著換（程式沒改指紋的內容）。
-    expect(await fingerprint()).toBe('59011a666617ceca6224ae0397ab2b12ea54f22c73456229a401e95dd2c17fe3');
+    // 指紋含供應商檔的雜湊；ADR-0145 改了查證日與保留天數，這兩個值跟著換（程式沒改指紋的內容）。
+    expect(await fingerprint()).toBe('8c7761766c4bf2b4090c1f4a766c8dba167cc84d6a5913218d59bbdd9d63d50c');
   });
 
   it('takes in the chapter level, the locked cards and the calibration when there are', async () => {
-    expect(await fingerprint({ level: true, card: true, calibration: true })).toBe('142d9cf7ab61c5fe3dcea25efc1a022050d6fd3a8db91dc9dfdedecc8af4dfff');
+    expect(await fingerprint({ level: true, card: true, calibration: true })).toBe('a97c38b72fff22b6bf9041121baca5693568fd70490b22d23aaddcce2010fb18');
+  });
+});
+
+describe('retentionFinding (ADR-0145)', () => {
+  const loaded = loadProvider('anthropic');
+  const sonnet = findModel(loaded.profile, MODEL);
+  const fable = findModel(loaded.profile, 'claude-fable-5-2');
+  const { realtime_retention_days: _gone, ...unregistered } = loaded.profile;
+  const bare = { ...loaded, profile: unregistered };
+
+  it('names the days of each mode', () => {
+    const plan = { model: sonnet, fallback: null, provider: loaded };
+    expect(retentionFinding('batch', plan)).toEqual({ code: 'estimate.retention', level: 'info', params: { retention: '29' } });
+    expect(retentionFinding('realtime', plan)).toEqual({
+      code: 'estimate.retention_realtime_days',
+      level: 'info',
+      params: { retention: '30' },
+    });
+  });
+
+  it('counts the fallback model as well as the main one', () => {
+    expect(planRetention('batch', { model: sonnet, fallback: fable, provider: loaded })).toBe(30);
+    expect(planRetention('batch', { model: sonnet, fallback: sonnet, provider: loaded })).toBe(29);
+  });
+
+  it('names no days for real-time mode when nothing gives a number', () => {
+    const plan = { model: sonnet, fallback: null, provider: bare };
+    expect(retentionFinding('realtime', plan)).toEqual({ code: 'estimate.retention_realtime', level: 'info', params: {} });
+    expect(planRetention('realtime', plan)).toBeNull();
+    expect(retentionFinding('realtime', { ...plan, fallback: fable }).params).toEqual({ retention: '30' });
   });
 });

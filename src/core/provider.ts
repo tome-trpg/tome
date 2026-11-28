@@ -30,6 +30,8 @@ export interface ProviderModel {
   readonly effective: string;
   readonly price: Price;
   readonly long_prompt?: { readonly over_tokens: number; readonly price: Price };
+  /** 供應商對這個模型要求的保留天數，批次與即時都適用（ADR-0145）。 */
+  readonly retention_days?: number;
   readonly thinking: {
     /** `adaptive` 只在評測時於記憶體裡換上（ADR-0139），供應商檔與 schema 不收。 */
     readonly mode: 'none' | 'between_tools' | 'disabled' | 'adaptive';
@@ -45,7 +47,10 @@ export interface Provider {
   /** 對外出口的白名單（ADR-0039）。 */
   readonly endpoint: string;
   readonly verified: string;
+  /** 批次在供應商端的保留天數。 */
   readonly retention_days: number;
+  /** 即時模式的保留天數；沒登記就不寫天數（ADR-0145）。 */
+  readonly realtime_retention_days?: number;
   readonly estimate: {
     /** `user` 與 Pass 0 的提示，每個 token 的字元。 */
     readonly chars_per_token: number;
@@ -113,6 +118,16 @@ export function thinkingParams({ thinking }: ProviderModel): ThinkingParams {
   return thinking.effort === undefined ? {} : { output_config: { effort: thinking.effort } };
 }
 
+/**
+ * 資料在供應商端最長保留的天數：模式登記的天數與每個模型要求的天數取最大的。即時模式沒登記、
+ * 模型也沒要求時是 null，只說以供應商的政策為準（ADR-0145）。
+ */
+export function retentionDays(provider: Provider, mode: RequestMode, models: readonly ProviderModel[]): number | null {
+  const own = mode === 'batch' ? provider.retention_days : provider.realtime_retention_days;
+  const days = [own, ...models.map((model) => model.retention_days)].filter((day) => day !== undefined);
+  return days.length === 0 ? null : Math.max(...days);
+}
+
 export function priceFinding(provider: Provider, today: Date): Finding {
   const { id, verified } = provider;
   const days = Math.floor((today.getTime() - Date.parse(verified)) / DAY_MS);
@@ -133,6 +148,7 @@ interface ListedModel {
   readonly effective: string;
   readonly price: ListedPrice;
   readonly long_prompt?: { readonly over_tokens: number; readonly price: ListedPrice };
+  readonly retention_days?: number;
 }
 
 export interface ListedProvider {
@@ -140,6 +156,7 @@ export interface ListedProvider {
   readonly endpoint: string;
   readonly verified: string;
   readonly retention_days: number;
+  readonly realtime_retention_days: number | null;
   readonly models: readonly ListedModel[];
 }
 
@@ -153,17 +170,27 @@ function listedPrice({ input, output, batch_input, batch_output }: Price): Liste
 }
 
 /** 快取 M2 沒開，思考倍數沒量過，伺服器端回退 TOME 不用，都不列（ADR-0106 第 4 項）。 */
-function listedModel({ id, effective, price, long_prompt: long }: ProviderModel): ListedModel {
+function listedModel({ id, effective, price, long_prompt: long, retention_days: retention }: ProviderModel): ListedModel {
   return {
     id,
     effective,
     price: listedPrice(price),
     ...(long === undefined ? {} : { long_prompt: { over_tokens: long.over_tokens, price: listedPrice(long.price) } }),
+    ...(retention === undefined ? {} : { retention_days: retention }),
   };
 }
 
-function listedProvider({ id, endpoint, verified, retention_days, models }: Provider): ListedProvider {
-  return { id, endpoint, verified, retention_days, models: models.map(listedModel) };
+function listedProvider(provider: Provider): ListedProvider {
+  const { id, endpoint, verified, retention_days, realtime_retention_days: realtime, models } = provider;
+  return { id, endpoint, verified, retention_days, realtime_retention_days: realtime ?? null, models: models.map(listedModel) };
+}
+
+/** 保留天數另成一行，即時模式沒登記時換一句（ADR-0145）。 */
+export function retentionListing({ id, retention_days, realtime_retention_days: realtime }: Provider): Finding {
+  const batch = String(retention_days);
+  return realtime === undefined
+    ? finding('provider.retention_batch_only', 'info', { id, batch })
+    : finding('provider.retention', 'info', { id, batch, realtime: String(realtime) });
 }
 
 function priceParams({ input, output, batch_input, batch_output }: ListedPrice): Record<string, string> {
@@ -175,7 +202,7 @@ function priceParams({ input, output, batch_input, batch_output }: ListedPrice):
   };
 }
 
-function modelFindings({ id, price, long_prompt: long }: ListedModel): Finding[] {
+function modelFindings({ id, price, long_prompt: long, retention_days: retention }: ListedModel): Finding[] {
   return [
     finding('provider.model', 'info', { model: id, ...priceParams(price) }),
     ...(long === undefined
@@ -187,6 +214,7 @@ function modelFindings({ id, price, long_prompt: long }: ListedModel): Finding[]
             ...priceParams(long.price),
           }),
         ]),
+    ...(retention === undefined ? [] : [finding('provider.model_retention', 'info', { model: id, retention: String(retention) })]),
   ];
 }
 
@@ -195,9 +223,10 @@ export function listProviders(today: Date = new Date()): ProviderListing {
   const profiles = PROVIDERS.map((id) => loadProvider(id).profile);
   const providers = profiles.map(listedProvider);
   const findings = profiles.flatMap((profile) => {
-    const { id, endpoint, retention_days, models } = profile;
+    const { id, endpoint, models } = profile;
     return [
-      finding('provider.listed', 'info', { id, endpoint, retention: String(retention_days) }),
+      finding('provider.listed', 'info', { id, endpoint }),
+      retentionListing(profile),
       ...models.map(listedModel).flatMap(modelFindings),
       priceFinding(profile, today),
     ];

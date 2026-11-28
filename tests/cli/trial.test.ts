@@ -142,7 +142,8 @@ describe('tome trial (ADR-0135)', () => {
     vi.stubGlobal('fetch', spy);
     const { exit, output, text } = await tome(lib, undefined, 'trial', 'book', '--realtime');
     expect(exit).toBe(0);
-    expect(codes(output)).toEqual(expect.arrayContaining(['trial.estimate', 'estimate.retention_realtime', 'trial.not_confirmed']));
+    expect(codes(output)).toEqual(expect.arrayContaining(['trial.estimate', 'estimate.retention_realtime_days', 'trial.not_confirmed']));
+    expect(output.findings.find(({ code }) => code === 'estimate.retention_realtime_days')?.params).toEqual({ retention: '30' });
     expect(output.data).toEqual({
       book: 'book',
       mode: 'realtime',

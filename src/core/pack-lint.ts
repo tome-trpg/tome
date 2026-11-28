@@ -236,12 +236,18 @@ function lintFiles(dir: string): Finding[] {
   return findings;
 }
 
+/** 授權的範本字句要逐字照抄，換行與連續的空白不算差異（ADR-0145）。 */
+function collapse(text: string): string {
+  return text.replace(/\s+/gu, ' ');
+}
+
 function lintNotice(dir: string, file: string, phrases: readonly string[]): Finding[] {
   const path = join(dir, file);
   const text = existsSync(path) ? readFileSync(path, 'utf8') : '';
   if (text.trim() === '') return [finding('pack.missing_file', 'fail', { file })];
+  const flat = collapse(text);
   return phrases
-    .filter((phrase) => !text.includes(phrase))
+    .filter((phrase) => !flat.includes(collapse(phrase)))
     .map((phrase) => finding('pack.missing_notice', 'fail', { file, phrase }));
 }
 

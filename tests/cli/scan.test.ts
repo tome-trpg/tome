@@ -139,12 +139,14 @@ describe('tome scan-terms without --confirm (ADR-0118)', () => {
     for (const word of ['Salt Marsh', 'Grey Warden', 'tide stones']) expect(text).not.toContain(word);
   });
 
-  // 即時模式的保留天數沒有登記，Pass 0 跟翻譯一樣只說以供應商的政策為準（ADR-0132）。
-  it('gives no retention in days when it estimates for realtime', async () => {
+  // 即時模式登記了最長 30 天，Pass 0 跟翻譯說同一句（ADR-0145）。
+  it('gives the 30 days of real-time mode when it estimates for realtime', async () => {
     const lib = await book();
     const { output } = await scan(lib, undefined, '--realtime');
-    expect(codes(output)).toEqual(['scan.estimate', 'estimate.retention_realtime', 'scan.not_confirmed']);
+    expect(codes(output)).toEqual(['scan.estimate', 'estimate.retention_realtime_days', 'scan.not_confirmed']);
     expect(output.findings.slice(0, 2).map(({ level }) => level)).toEqual(['info', 'info']);
+    expect(output.findings[1]?.params).toEqual({ retention: '30' });
+    expect(output.data).toMatchObject({ mode: 'realtime', retention_days: 30 });
   });
 
   it('asks for scanner_model, as TOME has no default model', async () => {
