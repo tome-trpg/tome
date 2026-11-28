@@ -1,5 +1,5 @@
 ---
-status: active
+status: archived
 date: 2026-11-29
 type: defect
 wave: 55
@@ -29,7 +29,15 @@ protectedFiles:
   - tests/**
   - tools/**
   - vitest.config.ts
+integrity: sha256-177f9fa1ffa9aa1c308d11c185f9bc52c697406fa884b9f6b81db584d4b9a8fb
 ---
+
+<!-- spec-brief:banner -->
+> **Archived 2026-11-29.**
+> Merged in pull request [#106](https://github.com/tome-trpg/tome/pull/106).
+> Recorded at commit `2a475b6`: 5 files changed, +131 −3.
+> The body below describes the tree before execution and is not maintained.
+<!-- /spec-brief:banner -->
 
 # 054 — 寫入防護失敗時擋下
 
