@@ -52,13 +52,13 @@ protectedFiles:
 
 ## Invariants
 
-- [ ] `npm run spec`、`npm run typecheck`、`npm test`、`npm run licenses` 在本機都通過
-- [ ] `spec-harness init --block-on-failure` 的試跑對 `.claude/settings.json` 說 keep
-- [ ] `spec-harness doctor` 說三個 hook 設了 `onFailure` 為 `"block"`，結束碼 0
-- [ ] ADR-0142 用斷言鎖住 `onFailure: "block"` 剛好三處
-- [ ] 白皮書 §9.1 的 ADR 索引加上 ADR-0142
-- [ ] `specs`、`test` 在 CI 第一次跑就通過，Windows 與 Ubuntu 都過，沒有靠重跑
-- [ ] `npx --no-install @spec-family/spec-harness audit` 沒有錯誤
+- [x] `npm run spec`、`npm run typecheck`、`npm test`、`npm run licenses` 在本機都通過
+- [x] `spec-harness init --block-on-failure` 的試跑對 `.claude/settings.json` 說 keep
+- [x] `spec-harness doctor` 說三個 hook 設了 `onFailure` 為 `"block"`，結束碼 0
+- [x] ADR-0142 用斷言鎖住 `onFailure: "block"` 剛好三處
+- [x] 白皮書 §9.1 的 ADR 索引加上 ADR-0142
+- [x] `specs`、`test` 在 CI 第一次跑就通過，Windows 與 Ubuntu 都過，沒有靠重跑
+- [x] `npx --no-install @spec-family/spec-harness audit` 沒有錯誤
 
 ## The Defect, Measured
 
