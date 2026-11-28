@@ -51,7 +51,7 @@ protectedFiles:
 3. **量測**：以 Docling 2.140.0 為基準，在 runner 的公開素材上量 H-15、字元守恆、鍛造 PDF、區塊、角色、閱讀順序、表格、時間、記憶體與可重現性。
 4. **維護者的書**：在筆電上只印數字，先估時間再問。
 
-評估用的東西都放在 `evals/xberg/`，有自己的鎖定檔，透過 `tome-engine/1` 接 TOME 自己的組裝，不改產品。
+評估用的東西都放在 `evals/xberg/`，有自己的鎖定檔，透過 `tome-engine/1` 接 TOME 自己的組裝，不改產品。`evals/xberg/package.json` 唯一的相依 `@xberg-io/xberg` 1.5.4 就是被評估的對象，不是給 TOME 用的程式；它不進根目錄的 `package.json`，審查方式見 ADR-0144 第 3 項。
 
 ## Negative Scope
 
