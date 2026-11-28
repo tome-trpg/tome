@@ -70,21 +70,21 @@ protectedFiles:
 
 ## Invariants
 
-- [ ] `npm run spec`、`npm run typecheck`、`npm test`、`npm run licenses` 在本機都通過
-- [ ] 新的測試先在舊程式上失敗過
-- [ ] 使用者會讀的文字與維護者確認的逐字稿一致
-- [ ] 沒有簡體字、沒有「你」（ADR-0086）；查證紀錄的原文若過不了，照 ADR-0105 第 3 項列例外並寫理由
-- [ ] 改過的 `src/` 行跑 `mutation-lines`，存活的變異補上測試，或說明為什麼等價
-- [ ] `specs`、`test` 在 CI 第一次跑就通過，沒有靠重跑
-- [ ] `npx --no-install @spec-family/spec-harness audit` 通過
+- [x] `npm run spec`、`npm run typecheck`、`npm test`、`npm run licenses` 在本機都通過
+- [x] 新的測試先在舊程式上失敗過
+- [x] 使用者會讀的文字與維護者確認的逐字稿一致
+- [x] 沒有簡體字、沒有「你」（ADR-0086）；查證紀錄的原文若過不了，照 ADR-0105 第 3 項列例外並寫理由
+- [x] 改過的 `src/` 行跑 `mutation-lines`，存活的變異補上測試，或說明為什麼等價（run 46180804385：93.10%，8 個存活；`68c0b84` 補測試後 run 46181701089：100%，116 個全部殺掉）
+- [x] `specs`、`test` 在 CI 第一次跑就通過，沒有靠重跑
+- [x] `npx --no-install @spec-family/spec-harness audit` 通過
 
 ## Acceptance Criteria
 
-- [ ] ADR-0145 寫下 14 題的回答、價目表每個價格的來源與查證日、保留期的來源（兩個說法不一致的地方照實寫）、ORC 聲明的逐項對照，成熟度照 ADR-0068 標
-- [ ] ADR-0130 第 18 項、ADR-0132 的 Open Question、ADR-0136 第 9 項各加一段註明日期的修改說明；ADR-0136 的 `held in` 斷言移到 ADR-0145
-- [ ] `providers/anthropic.yaml` 的 `verified` 是查證日，即時 30 天、Fable 5.1 與 5.2 各 30 天
-- [ ] 估價與 `tome provider list` 依模式與模型顯示保留天數；`--json` 的 `retention_days` 是同一個天數，沒有登記時是 `null`
-- [ ] `tome system lint --public` 逐字比對 a 項的整句，空白與換行不計，並要求 d 段；`d100-orc` 通過、缺字的合成包失敗
-- [ ] README 兩份、CONTRIBUTING、`SECURITY.md`、CHANGELOG、根目錄 `NOTICE` 照逐字稿改
-- [ ] 白皮書照第 11 題改：§7 寫現在的設計、0.1.0 是里程碑、律師審查已取消、介面表的 LLM API 那一格改正；8 個 schema 的凍結狀態寫進 ADR-0145
-- [ ] `docs/research/2026-11-28-unsigned-legal-analysis.md` 寫好，開頭註明不是法律意見、也不是律師審查
+- [x] ADR-0145 寫下 14 題的回答、價目表每個價格的來源與查證日、保留期的來源（兩個說法不一致的地方照實寫）、ORC 聲明的逐項對照，成熟度照 ADR-0068 標
+- [x] ADR-0130 第 18 項、ADR-0132 的 Open Question、ADR-0136 第 9 項各加一段註明日期的修改說明；ADR-0136 的 `held in` 斷言移到 ADR-0145
+- [x] `providers/anthropic.yaml` 的 `verified` 是查證日，即時 30 天、Fable 5.1 與 5.2 各 30 天
+- [x] 估價與 `tome provider list` 依模式與模型顯示保留天數；`--json` 的 `retention_days` 是同一個天數，沒有登記時是 `null`
+- [x] `tome system lint --public` 逐字比對 a 項的整句，空白與換行不計，並要求 d 段；`d100-orc` 通過、缺字的合成包失敗
+- [x] README 兩份、CONTRIBUTING、`SECURITY.md`、CHANGELOG、根目錄 `NOTICE` 照逐字稿改
+- [x] 白皮書照第 11 題改：§7 寫現在的設計、0.1.0 是里程碑、律師審查已取消、介面表的 LLM API 那一格改正；8 個 schema 的凍結狀態寫進 ADR-0145
+- [x] `docs/research/2026-11-28-unsigned-legal-analysis.md` 寫好，開頭註明不是法律意見、也不是律師審查
