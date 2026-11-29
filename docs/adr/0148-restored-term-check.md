@@ -32,7 +32,7 @@ amends: [ADR-0133, ADR-0102, ADR-0126]
 1. **鎖定譯名比對還原佔位符之後的譯文。** 修改 ADR-0102 第 9 項：`term_missing` 比的譯文，佔位符換回 `unit.placeholders` 裡同編號的原文，只帶註記的標籤走內文。對不上的編號當成空字串，那已經是 `placeholder_mismatch`。數字、長度、混入、用語、代名詞與機翻腔照舊比看得到的文字。
 2. **模型多打被遮蔽的字就重送，沿用 `placeholder_mismatch`。** 修改 ADR-0102 第 26 項的意思，不加代碼：`keep_source` 佔位符的每個不重複的原文，在譯文看得到的文字裡出現的次數比原文看得到的文字多（不重疊地數），就記一筆 `placeholder_mismatch`，層級 `resend`，`detail` 的 `extra` 列出多的字，用空白隔開。模式（骰子等）遮蔽的不算：`three` 譯成 `3` 這類情形由數字的規則處理。訊息、報告的分類與 ADR-0130 的覆蓋率分類都不變。
 3. **跟遮蔽衝突的卡在那個單位不要求，只報告。** 命中的卡，原文含某個佔位符的原文、譯名卻不含它時，模型照這張卡寫不出來。還原後的譯文裡找不到譯名時，記一筆 `term_missing`，層級 `report`，`detail` 多一個 `masked` 寫是哪個字；找得到就不記。重送三次也修不好，所以不重送。
-4. **人工譯文的鎖定譯名比對使用者寫的全文**（拿掉 `*`），不再先拿掉被遮蔽的字。修改 ADR-0126 第 2 項：每個遮蔽內容拿掉一次的整理，只用在鎖定譯名以外的檢查；層級照舊全部是報告。`textProblems` 多收一個還原後的譯文，ADR-0126 驗證一節「同一套比文字的規則」那條斷言跟著換成新的呼叫，它守的事不變，正文不改。衝突的卡同樣只報告。第 2 項不適用人工譯文：使用者寫的是還原後的全文，沒有佔位符。
+4. **人工譯文的鎖定譯名比對使用者寫的全文**（拿掉 `*`），不再先拿掉被遮蔽的字。修改 ADR-0126 第 2 項：每個遮蔽內容拿掉一次的整理，只用在鎖定譯名以外的檢查；層級照舊全部是報告。`textProblems` 多收一個還原後的譯文，ADR-0126 第 2 項「同一套比文字的規則」的斷言寫的是舊的呼叫：照 ADR-0131、ADR-0145 的前例，移到這份的驗證一節，換成新的呼叫，守的事不變；ADR-0126 第 2 項下面註明修改。衝突的卡同樣只報告。第 2 項不適用人工譯文：使用者寫的是還原後的全文，沒有佔位符。
 5. **不改 `hitTerms`。** 命中不變，所以翻譯記憶的鍵（`termDigest`）、提示的 `<glossary>`、提示雜湊與快取都不變，系列記憶照樣命中。記憶裡 `STRSTR` 那幾筆，`recall` 重驗時會被第 2 項擋下，不會再用。交付報告的「鎖定譯名未用上」本來就比還原後的譯文，修完跟驗證一致。
 6. **S-16 不改，記下限制。** `replaceTarget` 在片段的原始文字裡找舊譯名；片段裡是「力量（`<ph/>`）」時找不到「力量（STR）」，換不到，驗證後退回重送。花一點錢，結果是對的；這種卡改名的機會很少。
 7. **解掉 ADR-0133 Open Questions 第 2 項。** 骰子在鎖定譯名裡時，譯文寫佔位符就通過。ADR-0133 本身不改寫，在 Open Questions 打勾並指向這份。
@@ -61,6 +61,7 @@ amends: [ADR-0133, ADR-0102, ADR-0126]
 ## 驗證
 
 <!-- @assert-count target="src/core/verify.ts" symbol="...textProblems(unit, source, translation, restored(segments, hidden), context)," expected="1" reason="第 1 項：鎖定譯名比對還原後的譯文" -->
+<!-- @assert-count target="src/core/verify.ts" symbol="...textProblems(unit, source, translation, restored(segments, hidden), context)," expected="1" reason="ADR-0126 第 2 項：模型的片段與人工譯文用同一套比文字的規則（從 ADR-0126 移來）" -->
 <!-- @assert-count target="src/core/verify.ts" symbol="translation.split(word).length > source.split(word).length" expected="1" reason="第 2 項：多打被遮蔽的字就重送" -->
 <!-- @assert-count target="src/core/verify.ts" symbol="text.includes(hidden.text) && !term.target.includes(hidden.text)" expected="1" reason="第 3 項：跟遮蔽衝突的卡只報告" -->
 <!-- @assert-count target="src/core/verify.ts" symbol="rest.replaceAll('*', ''), text.replaceAll('*', ''), context)" expected="1" reason="第 4 項：人工譯文比對全文" -->
