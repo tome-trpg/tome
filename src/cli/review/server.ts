@@ -189,6 +189,8 @@ export async function startReviewServer({ book, session, texts }: ReviewServerOp
           tab: sectionOf(query.get('tab')),
           // 卡的編號都是正整數，看不懂的值（0、NaN）不會對到任何一張。
           focus: Number(query.get('focus')),
+          // 看不懂的頁數（NaN、小數）是第 1 頁，超出範圍的由頁面拉回（ADR-0147）。
+          page: Number(query.get('page')),
           notice: notice(query),
           invalid: null,
         });

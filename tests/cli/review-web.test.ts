@@ -535,6 +535,43 @@ describe('tome glossary review --web (ADR-0138)', () => {
     expect(codes(output)).toEqual(['glossary.reviewed', 'glossary.web_done', 'glossary.renamed']);
   });
 
+  it('shows 50 cards a page, reads the page from the address, and turns to the next card after a decision (ADR-0147)', async () => {
+    const lib = await book();
+    withStore(lib.home, (store) => {
+      for (let index = 1; index <= 60; index += 1) {
+        store.run(
+          `INSERT INTO entity (source, target, status, origin, sources, occurrences, class, created_at, updated_at)
+           VALUES (?, ?, 'proposed', 'pass0', '["caps"]', 6, 'place', 't', 't')`,
+          `Place ${String(index).padStart(2, '0')}`,
+          `地點${index}`,
+        );
+      }
+    });
+    const web = await openWeb(lib);
+    try {
+      // 要人審的是 Salt Marsh、Grey Warden、Harrow Gate 與這 60 張，共 63 張。
+      const first = await call(web.url);
+      expect(articles(first.body)).toBe(50);
+      expect(first.body).toContain('第 1 頁，共 2 頁');
+      const second = await call(new URL('?tab=review&page=2', web.url).toString());
+      expect(articles(second.body)).toBe(13);
+      expect(second.body).toContain('第 2 頁，共 2 頁');
+      expect((await call(new URL('?tab=review&page=abc', web.url).toString())).body).toContain('第 1 頁，共 2 頁');
+      // 第二頁的最後一張決定之後，下一張是它前面那張，也在第二頁；轉址只帶聚焦，頁面自己翻到那一頁。
+      const ids = [...second.body.matchAll(/<article class="card" id="card-(\d+)"/g)].map((match) => Number(match[1]));
+      const lastId = ids.at(-1) ?? 0;
+      const decided = await web.post(`cards/${lastId}/reject`, { form: 'card', tab: 'review' });
+      expect(decided.status).toBe(303);
+      const location = decided.headers.location ?? '';
+      expect(location).not.toContain('page=');
+      const after = await call(new URL(location, web.url).toString());
+      expect(after.body).toContain('第 2 頁，共 2 頁');
+      expect(after.body).toContain(`id="card-${ids.at(-2) ?? 0}" tabindex="0" data-focus`);
+    } finally {
+      await web.stop();
+    }
+  });
+
   it('filters by search, class and proposal, and never puts the search in the address', async () => {
     const lib = await book();
     const web = await openWeb(lib);

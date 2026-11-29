@@ -45,6 +45,7 @@ export interface PageTexts {
   readonly error: Readonly<Record<string, string>> & { readonly other: string };
   readonly empty: string;
   readonly rejected: string;
+  readonly pager: { readonly previous: string; readonly next: string; readonly position: string };
 }
 
 /** 篩選的條件，存在伺服器的記憶體裡，不放進網址：搜尋的字可能是書本文字，網址會留在瀏覽紀錄。 */
@@ -84,6 +85,8 @@ export interface PageModel {
   readonly view: ViewState;
   /** 要聚焦的卡。 */
   readonly focus: number | null;
+  /** 要看第幾頁，從 1 起算；沒寫是第 1 頁。聚焦的卡在篩選後的清單裡時，改看它那一頁。 */
+  readonly page?: number;
   /** 已經填好參數的提示。 */
   readonly notice: string | null;
   /** 驗證沒過的那張卡、欄位與人填的內容。 */
@@ -91,6 +94,28 @@ export interface PageModel {
 }
 
 export const SECTION_ORDER: readonly ReviewSection[] = ['review', 'locked', 'skipped'];
+
+/**
+ * 一頁最多幾張卡（ADR-0147）。每次決定之後瀏覽器整頁重新載入；ORC 的 393 張一次組好是 1.6 MB、
+ * 九千多個輸入欄位，每按一次都要等好幾秒。
+ */
+export const PAGE_SIZE = 50;
+
+export interface PageSlice {
+  readonly cards: readonly ReviewCard[];
+  /** 實際顯示的頁數，從 1 起算。 */
+  readonly page: number;
+  readonly pages: number;
+}
+
+/** 聚焦的卡在清單裡就看它那一頁；不然照要的頁數，看不懂或超出範圍的拉回第 1 頁或最後一頁。 */
+export function pageOf(shown: readonly ReviewCard[], requested: number | undefined, focus: number | null): PageSlice {
+  const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
+  const at = shown.findIndex((card) => card.id === focus);
+  const wanted = at >= 0 ? Math.floor(at / PAGE_SIZE) + 1 : Number.isInteger(requested) ? (requested as number) : 1;
+  const page = Math.min(Math.max(wanted, 1), pages);
+  return { cards: shown.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), page, pages };
+}
 
 const ESCAPES: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
@@ -251,12 +276,28 @@ function filters(model: PageModel, texts: PageTexts): string {
   ].join('');
 }
 
+/** 只有一頁時不顯示。換頁的連結只帶分頁與頁數，跟決定之後的轉址一樣，不帶書本文字。 */
+function pager(model: PageModel, slice: PageSlice, texts: PageTexts): string {
+  if (slice.pages <= 1) return '';
+  const link = (page: number, label: string, rel: string): string =>
+    `<a href="${model.base}?tab=${model.tab}&amp;page=${page}" rel="${rel}">${escapeHtml(label)}</a>`;
+  return [
+    '<nav class="pager">',
+    slice.page > 1 ? link(slice.page - 1, texts.pager.previous, 'prev') : '',
+    `<span>${escapeHtml(fill(texts.pager.position, { page: String(slice.page), pages: String(slice.pages) }))}</span>`,
+    slice.page < slice.pages ? link(slice.page + 1, texts.pager.next, 'next') : '',
+    '</nav>',
+  ].join('');
+}
+
 export function renderPage(model: PageModel, texts: PageTexts): string {
   const all = model.cards[model.tab];
   const shown = visible(all, model.view);
+  const slice = pageOf(shown, model.page, model.focus);
   const title = fill(texts.title, { book: model.book });
   const notice = model.notice === null ? '' : `<p class="notice" role="status">${escapeHtml(model.notice)}</p>`;
-  const list = shown.length === 0 ? `<p class="muted">${escapeHtml(texts.empty)}</p>` : shown.map((card) => renderCard(card, model, texts)).join('');
+  const list = shown.length === 0 ? `<p class="muted">${escapeHtml(texts.empty)}</p>` : slice.cards.map((card) => renderCard(card, model, texts)).join('');
+  const pages = pager(model, slice, texts);
   return [
     '<!doctype html>',
     '<html lang="zh-Hant-TW">',
@@ -269,7 +310,10 @@ export function renderPage(model: PageModel, texts: PageTexts): string {
     filters(model, texts),
     notice,
     `<p class="muted">${escapeHtml(fill(texts.filter.shown, { shown: String(shown.length), total: String(all.length) }))}</p>`,
+    // 只有一頁時不多出空行，頁面跟分頁之前一字不差。
+    ...(pages === '' ? [] : [pages]),
     `<main>${list}</main>`,
+    ...(pages === '' ? [] : [pages]),
     '</body>',
     '</html>',
   ].join('\n');
