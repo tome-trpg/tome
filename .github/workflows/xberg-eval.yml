@@ -1,0 +1,494 @@
+# 回合 055 的 Xberg 評估（docs/adr/0144-xberg-engine-evaluation.md，brief 055）。
+# 第一關是授權：列出 Xberg 的 Node 版在 Linux 與 Windows 實際編進去的 Rust crate 與隨附元件，
+# 照 LC-1 嚴格判（ADR-0016、ADR-0043，判法同 tools/check-licenses.ts），再照 ADR-0016 第 2 項的引擎規則判。
+# LC-1 兩個平台都不過，維護者改用引擎規則（ADR-0144 第 12 項）；引擎規則不過就停在這一關。
+# 只上傳公開軟體的名稱、版本與授權，不碰任何書。不呼叫 LLM，也不放金鑰。
+name: xberg-eval
+
+# 只能手動觸發。量測時暫時加的 PR 觸發已經拿掉（ADR-0136 第 13 項的前例、ADR-0144 第 7 項）。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  licenses:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      engine: ${{ steps.judge.outputs.engine }}
+    steps:
+      # 釘在 commit，旁邊註明標籤：標籤被移動就是進入這條流程的路。
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Install
+        run: |
+          npm ci --ignore-scripts
+          echo "OUT=$RUNNER_TEMP/xberg" >> "$GITHUB_ENV"
+
+      # 兩個平台的套件各裝一次，各驗一次 npm 的簽章與 provenance。版本照 evals/xberg 的鎖定檔。
+      - name: Install the evaluated Xberg for each platform and check its signatures
+        run: |
+          mkdir -p "$OUT"
+          for platform in linux:x64:glibc win32:x64:; do
+            IFS=: read -r os cpu libc <<< "$platform"
+            rm -rf evals/xberg/node_modules
+            npm ci --ignore-scripts --prefix evals/xberg --os="$os" --cpu="$cpu" ${libc:+--libc="$libc"}
+            npm audit signatures --prefix evals/xberg
+            mkdir -p "$OUT/npm-$os"
+            cp -R evals/xberg/node_modules/@xberg-io/. "$OUT/npm-$os/"
+          done
+          ls -l "$OUT"/npm-*/*
+
+      # 原始碼取 npm 套件 provenance 記的 commit，不看 tag：v1.5.4 的 tag 在發佈之後被往前移過一個 commit。
+      # 兩個平台的套件要是同一個 commit 建的。
+      - name: Fetch the Xberg source the packages were built from
+        run: |
+          version=$(node -p "require('./evals/xberg/package.json').dependencies['@xberg-io/xberg']")
+          for pkg in xberg-linux-x64-gnu xberg-win32-x64-msvc; do
+            curl -sSfL --retry 3 -o "$OUT/attestations-$pkg.json" \
+              "https://registry.npmjs.org/-/npm/v1/attestations/@xberg-io%2f$pkg@$version"
+          done
+          commit=$(node evals/xberg/licenses.ts provenance "$OUT/attestations-xberg-linux-x64-gnu.json")
+          other=$(node evals/xberg/licenses.ts provenance "$OUT/attestations-xberg-win32-x64-msvc.json")
+          test "$commit" = "$other"
+          echo "COMMIT=$commit" >> "$GITHUB_ENV"
+          git init -q "$OUT/src"
+          git -C "$OUT/src" fetch -q --depth 1 https://github.com/xberg-io/xberg "$commit"
+          git -C "$OUT/src" checkout -q FETCH_HEAD
+          test "$(git -C "$OUT/src" rev-parse HEAD)" = "$commit"
+          echo "xberg $version from $commit"
+
+      # 只解析相依，不建置。連進二進位檔的是 normal 邊、不含 proc-macro；建置時才用的另外算。
+      # 工具鏈照 Xberg 的 rust-toolchain.toml，只裝最小的組合。
+      - name: List the crates each Node package is built from
+        run: |
+          cd "$OUT/src"
+          toolchain=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$toolchain" --profile minimal
+          for target in x86_64-unknown-linux-gnu x86_64-pc-windows-msvc; do
+            cargo +"$toolchain" tree --locked -p xberg-node --target "$target" -e normal,no-proc-macro \
+              --prefix none --format '{p}|{l}' > "$OUT/linked-$target.txt"
+            cargo +"$toolchain" tree --locked -p xberg-node --target "$target" -e normal,build \
+              --prefix none --format '{p}|{l}' > "$OUT/all-$target.txt"
+            wc -l "$OUT/linked-$target.txt" "$OUT/all-$target.txt"
+          done
+
+      # 兩個平台的引擎規則都過，下一關才跑（ADR-0144 第 12 項）。LGPL 留到採用時決定，不擋評估。
+      - name: Judge them against LC-1 and the engine rule
+        id: judge
+        run: |
+          mkdir -p xberg-eval
+          assets="$OUT/src/crates/xberg-native-pdf/src/fonts/assets"
+          node evals/xberg/licenses.ts judge --platform linux-x64-gnu --commit "$COMMIT" \
+            --linked "$OUT/linked-x86_64-unknown-linux-gnu.txt" --all "$OUT/all-x86_64-unknown-linux-gnu.txt" \
+            --package "$OUT/npm-linux/xberg-linux-x64-gnu" --assets "$assets" \
+            > xberg-eval/licenses-linux-x64-gnu.json
+          node evals/xberg/licenses.ts judge --platform win32-x64-msvc --commit "$COMMIT" \
+            --linked "$OUT/linked-x86_64-pc-windows-msvc.txt" --all "$OUT/all-x86_64-pc-windows-msvc.txt" \
+            --package "$OUT/npm-win32/xberg-win32-x64-msvc" --assets "$assets" \
+            > xberg-eval/licenses-win32-x64-msvc.json
+          cp "$OUT"/linked-*.txt "$OUT"/all-*.txt xberg-eval/
+          node -e '
+            for (const file of process.argv.slice(1)) {
+              const r = JSON.parse(require("fs").readFileSync(file, "utf8"));
+              const e = r.engine_rule;
+              console.log(r.platform, "LC-1", r.verdict, "violations", r.violations.length, "| engine rule", e.verdict,
+                "fail", e.fail.length, "review", e.review.length, "deferred", e.deferred.length);
+              for (const v of [...e.fail, ...e.review, ...e.deferred]) console.log("  ", v.scope, `${v.name}@${v.version}`, v.license);
+            }' xberg-eval/licenses-*.json
+          engine=$(node -e '
+            const verdicts = process.argv.slice(1).map((f) => JSON.parse(require("fs").readFileSync(f, "utf8")).engine_rule.verdict);
+            process.stdout.write(verdicts.every((v) => v === "pass") ? "pass" : "stop");' xberg-eval/licenses-*.json)
+          echo "engine=$engine" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xberg-eval-licenses
+          path: xberg-eval/
+          retention-days: 30
+
+  # 第二關：離線（ADR-0039、ADR-0144 第 8 項）。安裝引擎是唯一可以連網的一步；之後在沒有網路的 namespace 裡解析，
+  # 用 strace 記下整個行程樹每一次 socket、connect、sendto、sendmsg。只看「斷網也能成功」不夠，要看到嘗試本身。
+  # 對照組證明這個方法抓得到連線：一行 fetch，以及模型快取是空的 Xberg。對照組抓不到，實測就不算數。
+  offline-linux:
+    needs: licenses
+    if: needs.licenses.outputs.engine == 'pass'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Install
+        run: |
+          npm ci --ignore-scripts
+          npm ci --ignore-scripts --prefix evals/xberg
+          npm audit signatures --prefix evals/xberg
+          command -v strace || { sudo apt-get update -q && sudo apt-get install -y -q strace; }
+          echo "OUT=$RUNNER_TEMP/offline" >> "$GITHUB_ENV"
+          echo "TOME_HOME=$RUNNER_TEMP/home" >> "$GITHUB_ENV"
+
+      # 唯一可以連網的一步：下載權重，轉接器驗 SHA-256。
+      - name: Install the engine
+        run: |
+          mkdir -p "$OUT" xberg-eval
+          node src/cli/main.ts init
+          node src/cli/main.ts engine add evals/xberg
+          (cd "$TOME_HOME/engines/xberg/data" && find . -type f -exec sha256sum {} + | sort) > xberg-eval/offline-linux-models.txt
+          cat xberg-eval/offline-linux-models.txt
+
+      # 檔名與網址跟 SOURCES.yaml 的 brp-orc-content 相同；大小或雜湊不對就停。
+      - name: Add the forged PDFs and the ORC Content Document
+        run: |
+          node evals/xberg/forge.ts "$OUT/pdf" blocks layout
+          mkdir -p "$OUT/public"
+          curl -sSfL --retry 3 -o "$OUT/public/BasicRoleplaying-ORC-Content-Document.pdf" \
+            https://www.chaosium.com/content/orclicense/BasicRoleplaying-ORC-Content-Document.pdf
+          node tools/verify-public.ts "$OUT/public" brp-orc-content
+          node src/cli/main.ts add "$OUT/pdf/blocks.pdf" --as forge-blocks --json > /dev/null
+          node src/cli/main.ts add "$OUT/pdf/layout.pdf" --as forge-layout --json > /dev/null
+          node src/cli/main.ts add "$OUT/public/BasicRoleplaying-ORC-Content-Document.pdf" --as brp --system d100-orc --json > /dev/null
+
+      - name: Parse without a network, recording every connection attempt
+        run: |
+          node=$(command -v node)
+          trace() { sudo -E env "PATH=$PATH" unshare --net -- strace -f -qq -e trace=socket,connect,sendto,sendmsg -o "$@"; }
+          touch "$OUT/marker"
+          for book in forge-blocks forge-layout brp; do
+            start=$(date +%s)
+            trace "$OUT/strace-$book.txt" "$node" src/cli/main.ts extract "$book" --json > "$OUT/extract-$book.json" || true
+            echo "$book $(( $(date +%s) - start )) s"
+          done
+          # 不經 TOME、不設離線的環境變數，直接跑轉接器：看 Xberg 自己的預設會不會連線。
+          node -e '
+            const fs = require("fs"); const crypto = require("crypto");
+            const [pdf, out, data, path] = process.argv.slice(1);
+            fs.mkdirSync(out, { recursive: true });
+            const pdf_sha256 = crypto.createHash("sha256").update(fs.readFileSync(pdf)).digest("hex");
+            fs.writeFileSync(path, JSON.stringify({ schema: "tome-engine/1", pdf, pdf_sha256, pages: [0, 1], output_dir: out,
+              data_dir: data, source_lang: "en", config_hash: "0".repeat(64), options: { device: "cpu" } }));
+          ' "$OUT/pdf/blocks.pdf" "$OUT/direct" "$TOME_HOME/engines/xberg/data" "$OUT/manifest.json"
+          sudo env "PATH=$PATH" unshare --net -- strace -f -qq -e trace=socket,connect,sendto,sendmsg \
+            -o "$OUT/strace-direct-no-offline-env.txt" "$node" "$TOME_HOME/engines/xberg/main.ts" --manifest "$OUT/manifest.json" \
+            > "$OUT/direct-events.txt" || true
+          # 對照組。
+          trace "$OUT/strace-control-fetch.txt" "$node" -e "fetch('https://huggingface.co').catch(() => {})" || true
+          trace "$OUT/strace-control-xberg.txt" "$node" evals/xberg/control.ts "$OUT/pdf/blocks.pdf" || true
+          sudo chown -R "$(id -u):$(id -g)" "$TOME_HOME" "$OUT"
+          # 解析時有沒有在工作區以外寫檔，例如 Hugging Face 或 Xberg 自己的快取。
+          sudo find "$HOME" /root /tmp -xdev -newer "$OUT/marker" -type f 2>/dev/null \
+            | grep -v -e "^$OUT/" -e "^$TOME_HOME/" | sort > xberg-eval/offline-linux-new-files.txt || true
+          wc -l xberg-eval/offline-linux-new-files.txt
+
+      - name: Summarize
+        run: |
+          node evals/xberg/offline.ts strace "$OUT"/strace-*.txt > xberg-eval/offline-linux.json
+          for book in forge-blocks forge-layout brp; do
+            node -e 'const j = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(JSON.stringify({ book: process.argv[1], code: j.data && j.data.document ? "ok" : "failed", data: j.data }))' "$book" \
+              < "$OUT/extract-$book.json" >> xberg-eval/offline-linux-extract.jsonl || echo "{\"book\":\"$book\",\"code\":\"unreadable\"}" >> xberg-eval/offline-linux-extract.jsonl
+          done
+          grep -c '"event":"page"' "$OUT/direct-events.txt" > xberg-eval/offline-linux-direct-pages.txt || true
+          node -e '
+            const r = JSON.parse(require("fs").readFileSync("xberg-eval/offline-linux.json", "utf8"));
+            for (const [file, s] of Object.entries(r)) console.log(require("path").basename(file), s.verdict,
+              "external", s.external.length, "dns", s.dns.length, "loopback", s.loopback.length, "unix", s.unix.join(" "));'
+          cat xberg-eval/offline-linux-extract.jsonl
+
+      - name: Upload the results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xberg-eval-offline-linux
+          path: xberg-eval/
+          retention-days: 30
+
+  # Windows 沒有 namespace 與 strace：用 runner 的管理員權限建一條只擋評估用 node.exe 複本的輸出規則，
+  # 開「篩選平台連線」稽核（5156 放行、5157 擋下，都帶程式路徑）與 DNS Client 紀錄。TOME 與它叫起來的引擎
+  # 都用這個複本（PATH 放最前面）。每一段的事件依時間分開，對照組才不會混進實測。
+  offline-windows:
+    needs: licenses
+    if: needs.licenses.outputs.engine == 'pass'
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Install
+        run: |
+          npm ci --ignore-scripts
+          npm ci --ignore-scripts --prefix evals/xberg
+          npm audit signatures --prefix evals/xberg
+          "OUT=$env:RUNNER_TEMP\offline" >> $env:GITHUB_ENV
+          "TOME_HOME=$env:RUNNER_TEMP\home" >> $env:GITHUB_ENV
+
+      - name: Install the engine and add the PDFs
+        run: |
+          New-Item -ItemType Directory -Force "$env:OUT\public", xberg-eval | Out-Null
+          node src/cli/main.ts init
+          node src/cli/main.ts engine add evals/xberg
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          node evals/xberg/forge.ts "$env:OUT\pdf" blocks layout
+          curl.exe -sSfL --retry 3 -o "$env:OUT\public\BasicRoleplaying-ORC-Content-Document.pdf" `
+            https://www.chaosium.com/content/orclicense/BasicRoleplaying-ORC-Content-Document.pdf
+          node tools/verify-public.ts "$env:OUT\public" brp-orc-content
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          node src/cli/main.ts add "$env:OUT\pdf\blocks.pdf" --as forge-blocks --json | Out-Null
+          node src/cli/main.ts add "$env:OUT\pdf\layout.pdf" --as forge-layout --json | Out-Null
+          node src/cli/main.ts add "$env:OUT\public\BasicRoleplaying-ORC-Content-Document.pdf" --as brp --system d100-orc --json | Out-Null
+
+      - name: Parse behind a firewall rule, auditing every connection
+        run: |
+          $xdir = Join-Path $env:RUNNER_TEMP 'xnode'
+          New-Item -ItemType Directory -Force $xdir | Out-Null
+          Copy-Item (Get-Command node).Source (Join-Path $xdir 'node.exe')
+          $xnode = Join-Path $xdir 'node.exe'
+          Set-NetFirewallProfile -Profile Domain, Public, Private -Enabled True
+          New-NetFirewallRule -DisplayName 'xberg-eval offline' -Direction Outbound -Program $xnode -Action Block | Out-Null
+          auditpol /set /subcategory:"Filtering Platform Connection" /success:enable /failure:enable | Out-Null
+          wevtutil sl Microsoft-Windows-DNS-Client/Operational /e:true
+          $env:PATH = "$xdir;$env:PATH"
+
+          function Export-Phase([string] $name, [datetime] $start, [datetime] $end) {
+            $events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 5156, 5157; StartTime = $start; EndTime = $end } -ErrorAction SilentlyContinue | ForEach-Object {
+              $data = @{}; foreach ($n in ([xml]$_.ToXml()).Event.EventData.Data) { $data[$n.Name] = $n.'#text' }
+              [pscustomobject]@{ id = $_.Id; application = [string]$data['Application']; direction = [string]$data['Direction']; destAddress = [string]$data['DestAddress']; destPort = [string]$data['DestPort'] }
+            })
+            ConvertTo-Json -InputObject $events -Depth 3 | Set-Content -Encoding utf8 "$env:OUT\events-$name.json"
+            $dns = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-DNS-Client/Operational'; StartTime = $start; EndTime = $end } -ErrorAction SilentlyContinue | ForEach-Object {
+              $data = @{}; foreach ($n in ([xml]$_.ToXml()).Event.EventData.Data) { $data[$n.Name] = $n.'#text' }
+              [pscustomobject]@{ id = $_.Id; processId = $_.ProcessId; query = [string]$data['QueryName'] }
+            } | Where-Object { $_.query } | Sort-Object query, processId -Unique)
+            ConvertTo-Json -InputObject $dns -Depth 3 | Set-Content -Encoding utf8 "xberg-eval\offline-windows-dns-$name.json"
+          }
+          function Invoke-Phase([string] $name, [scriptblock] $work) {
+            $start = Get-Date
+            Start-Sleep -Seconds 2
+            & $work
+            Start-Sleep -Seconds 5
+            Export-Phase $name $start (Get-Date)
+          }
+
+          Invoke-Phase 'parse' {
+            foreach ($book in 'forge-blocks', 'forge-layout', 'brp') {
+              $watch = [Diagnostics.Stopwatch]::StartNew()
+              & $xnode src/cli/main.ts extract $book --json > "$env:OUT\extract-$book.json"
+              "$book $([int]$watch.Elapsed.TotalSeconds) s"
+            }
+          }
+          Invoke-Phase 'control-fetch' { & $xnode -e "fetch('https://huggingface.co').catch(() => {})" }
+          Invoke-Phase 'control-xberg' { & $xnode evals/xberg/control.ts "$env:OUT\pdf\blocks.pdf" }
+
+      - name: Summarize
+        run: |
+          foreach ($phase in 'parse', 'control-fetch', 'control-xberg') {
+            node evals/xberg/offline.ts windows "$env:OUT\events-$phase.json" xnode > "xberg-eval\offline-windows-$phase.json"
+            $s = Get-Content "xberg-eval\offline-windows-$phase.json" -Raw | ConvertFrom-Json
+            "$phase $($s.verdict) blocked $($s.blocked.Count) allowed $($s.allowed.Count) loopback $($s.loopback.Count)"
+          }
+          foreach ($book in 'forge-blocks', 'forge-layout', 'brp') {
+            $j = Get-Content "$env:OUT\extract-$book.json" -Raw | ConvertFrom-Json
+            [pscustomobject]@{ book = $book; data = $j.data } | ConvertTo-Json -Depth 6 -Compress | Add-Content xberg-eval\offline-windows-extract.jsonl
+          }
+          Get-Content xberg-eval\offline-windows-extract.jsonl
+
+      - name: Upload the results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xberg-eval-offline-windows
+          path: xberg-eval/
+          retention-days: 30
+
+  # 第三關：量測（ADR-0144 第 8 項）。兩個離線實測都通過才跑。同一台 runner、同一批公開素材，三組設定：
+  # Docling 2.140.0（基準）、Xberg 加 RT-DETR、Xberg 加 PP-DocLayoutV3（第 6 項的參考組）。只上傳數字。
+  measure:
+    needs: [offline-linux, offline-windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: '0.13.5'
+          enable-cache: false
+
+      - name: Install
+        run: |
+          npm ci --ignore-scripts
+          npm ci --ignore-scripts --prefix evals/xberg
+          [ -x /usr/bin/time ] || { sudo apt-get update -q && sudo apt-get install -y -q time; }
+          echo "OUT=$RUNNER_TEMP/measure" >> "$GITHUB_ENV"
+
+      # 檔名與網址跟 SOURCES.yaml 的 brp-orc-content、orc-license 相同；大小或雜湊不對就停。
+      - name: Get the materials
+        run: |
+          mkdir -p "$OUT/public" xberg-eval
+          node evals/xberg/forge.ts "$OUT/pdf" blocks layout
+          curl -sSfL --retry 3 -o "$OUT/public/BasicRoleplaying-ORC-Content-Document.pdf" \
+            https://www.chaosium.com/content/orclicense/BasicRoleplaying-ORC-Content-Document.pdf
+          curl -sSfL --retry 3 -o "$OUT/public/ORC_LicenseFINAL.pdf" https://downloads.paizo.com/ORC_LicenseFINAL.pdf
+          node tools/verify-public.ts "$OUT/public" brp-orc-content orc-license
+
+      - name: Install the engines in their own workspaces
+        run: |
+          setup() {
+            local home="$OUT/$1"; shift
+            TOME_HOME="$home" node src/cli/main.ts init > /dev/null
+            TOME_HOME="$home" node src/cli/main.ts engine add "$@"
+            printf 'translator_model: claude-sonnet-5-5\n' >> "$home/tome.yaml"
+          }
+          setup docling docling
+          setup xberg evals/xberg
+          TOME_XBERG_LAYOUT=pp_doc_layout_v_3 setup xberg-pp evals/xberg
+
+      # 牆鐘時間與峰值 RSS 用 GNU time 量整個 tome extract：含啟動與載入模型，RSS 是 TOME 與引擎裡較大的那個。
+      - name: Parse every PDF with each setup
+        run: |
+          for engine in docling xberg xberg-pp; do
+            home="$OUT/$engine"
+            layout=""; [ "$engine" = xberg-pp ] && layout=pp_doc_layout_v_3
+            for book in forge-blocks forge-layout brp license; do
+              system=""
+              case "$book" in
+                forge-blocks) pdf="$OUT/pdf/blocks.pdf" ;;
+                forge-layout) pdf="$OUT/pdf/layout.pdf" ;;
+                brp) pdf="$OUT/public/BasicRoleplaying-ORC-Content-Document.pdf"; system="--system d100-orc" ;;
+                license) pdf="$OUT/public/ORC_LicenseFINAL.pdf" ;;
+              esac
+              TOME_HOME="$home" node src/cli/main.ts add "$pdf" --as "$book" $system --json > /dev/null
+              TOME_HOME="$home" TOME_XBERG_LAYOUT="$layout" /usr/bin/time -v -o "xberg-eval/time-$engine-$book.txt" \
+                node src/cli/main.ts extract "$book" --json > "$OUT/extract-$engine-$book.json" || true
+              echo "$engine $book $(grep -E 'Elapsed|Maximum resident' "xberg-eval/time-$engine-$book.txt" | tr -s ' ' | tr '\n' ' ')"
+            done
+          done
+
+      # 估價不連網。只留 --json 的 data。第 11 章是 Creatures（第 262 到 303 頁）。
+      - name: Measure H-15 and compare each setup with Docling
+        run: |
+          data() { node -e "process.stdout.write(JSON.stringify(JSON.parse(require('fs').readFileSync(0, 'utf8')).data, null, 2) + '\n')"; }
+          for engine in docling xberg xberg-pp; do
+            home="$OUT/$engine"
+            # 量不出來也要把其他數字傳上去，失敗記成 error，不讓這一步中斷。
+            TOME_HOME="$home" node src/cli/main.ts estimate brp --json | data > "xberg-eval/estimate-$engine-whole.json" \
+              || echo '{"error":"estimate failed"}' > "xberg-eval/estimate-$engine-whole.json"
+            TOME_HOME="$home" node src/cli/main.ts estimate brp --chapters 11 --json | data > "xberg-eval/estimate-$engine-creatures.json" \
+              || echo '{"error":"estimate failed"}' > "xberg-eval/estimate-$engine-creatures.json"
+            node tools/h15.ts "$home" brp 262 303 > "xberg-eval/h15-$engine.json" \
+              || echo '{"error":"h15 failed"}' > "xberg-eval/h15-$engine.json"
+          done
+          for engine in xberg xberg-pp; do
+            for book in forge-blocks forge-layout brp license; do
+              node evals/xberg/compare.ts "$OUT/docling/books/$book/ir/document.json" "$OUT/$engine/books/$book/ir/document.json" \
+                > "xberg-eval/compare-$engine-$book.json" || true
+            done
+          done
+
+      # 跟 tests/engine/docling.test.ts 同樣的檢查。Docling 也跑一次，確認基準在這台 runner 上通過。
+      # 每組用全新的工作區：同一份 PDF 再 add 一次，TOME 會沿用已經登記的書名，測試就找不到自己的書。
+      # 失敗訊息只有合成 PDF 的文字，照樣傳上去給人看。
+      - name: Run the forged PDF checks
+        run: |
+          for engine in docling xberg xberg-pp; do
+            fresh="$OUT/forge-$engine"
+            layout=""; [ "$engine" = xberg-pp ] && layout=pp_doc_layout_v_3
+            source=evals/xberg; [ "$engine" = docling ] && source=docling
+            TOME_HOME="$fresh" node src/cli/main.ts init > /dev/null
+            TOME_HOME="$fresh" TOME_XBERG_LAYOUT="$layout" node src/cli/main.ts engine add "$source" > /dev/null
+            TOME_EVAL_HOME="$fresh" TOME_XBERG_LAYOUT="$layout" npx --no-install vitest run tests/evals/xberg-forge.test.ts \
+              --reporter=json --outputFile="$OUT/forge-$engine.json" > /dev/null 2>&1 || true
+            node -e '
+              const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+              const tests = r.testResults.flatMap((f) => f.assertionResults.map((a) => ({
+                title: a.title, status: a.status, failure: (a.failureMessages ?? []).join("\n").split("\n").slice(0, 12).join("\n") })));
+              process.stdout.write(JSON.stringify(tests, null, 2) + "\n");' "$OUT/forge-$engine.json" > "xberg-eval/forge-$engine.json"
+            echo "$engine $(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).map((t) => t.status).join(" "))' "xberg-eval/forge-$engine.json")"
+          done
+
+      # 同一份 ORC 直接跑轉接器兩次，比 source 頁的雜湊。轉接器的 stderr 只有計數：跨頁的節點、估的框。
+      - name: Check that two runs give the same pages
+        run: |
+          home="$OUT/xberg"
+          node -e '
+            const fs = require("fs"); const crypto = require("crypto");
+            const [pdf, data, base] = process.argv.slice(1);
+            const pdf_sha256 = crypto.createHash("sha256").update(fs.readFileSync(pdf)).digest("hex");
+            for (const run of [1, 2]) {
+              const out = `${base}/repro-${run}`; fs.mkdirSync(out, { recursive: true });
+              fs.writeFileSync(`${base}/repro-${run}.json`, JSON.stringify({ schema: "tome-engine/1", pdf, pdf_sha256,
+                pages: Array.from({ length: 303 }, (_, i) => i), output_dir: out, data_dir: data, source_lang: "en",
+                config_hash: "0".repeat(64), options: { device: "cpu" } }));
+            }' "$OUT/public/BasicRoleplaying-ORC-Content-Document.pdf" "$home/engines/xberg/data" "$OUT"
+          for run in 1 2; do
+            HF_HUB_OFFLINE=1 node "$home/engines/xberg/main.ts" --manifest "$OUT/repro-$run.json" > /dev/null 2> "$OUT/repro-$run.err" || true
+          done
+          node -e '
+            const fs = require("fs"); const crypto = require("crypto");
+            const [a, b] = process.argv.slice(1);
+            const files = fs.readdirSync(a).filter((f) => /^p\d{4}\.json$/.test(f)).sort();
+            const hash = (p) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
+            const differing = files.filter((f) => !fs.existsSync(`${b}/${f}`) || hash(`${a}/${f}`) !== hash(`${b}/${f}`)).length;
+            process.stdout.write(JSON.stringify({ pages: files.length, differing }) + "\n");' "$OUT/repro-1" "$OUT/repro-2" \
+            > xberg-eval/repro-brp.json
+          cat "$OUT/repro-1.err" "$OUT/repro-2.err" > xberg-eval/adapter-stats-brp.txt
+          cat xberg-eval/repro-brp.json xberg-eval/adapter-stats-brp.txt
+
+      - name: Summarize
+        run: |
+          node -e '
+            const fs = require("fs");
+            const read = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } };
+            const time = (p) => { try { const t = fs.readFileSync(p, "utf8");
+              const wall = /Elapsed \(wall clock\) time \(h:mm:ss or m:ss\): ([\d:.]+)/.exec(t)?.[1] ?? "";
+              const parts = wall.split(":").map(Number); const seconds = parts.reduce((s, v) => s * 60 + v, 0);
+              const rss = Number(/Maximum resident set size \(kbytes\): (\d+)/.exec(t)?.[1] ?? 0);
+              return { seconds, max_rss_mb: Math.round(rss / 1024) }; } catch { return null; } };
+            const out = {};
+            for (const engine of ["docling", "xberg", "xberg-pp"]) {
+              out[engine] = { h15: read(`xberg-eval/h15-${engine}.json`), time: {} };
+              for (const book of ["forge-blocks", "forge-layout", "brp", "license"]) out[engine].time[book] = time(`xberg-eval/time-${engine}-${book}.txt`);
+            }
+            fs.writeFileSync("xberg-eval/summary.json", JSON.stringify(out, null, 2) + "\n");
+            console.log(JSON.stringify(out));'
+
+      - name: Upload the results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xberg-eval-measure
+          path: xberg-eval/
+          retention-days: 30

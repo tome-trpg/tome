@@ -1,0 +1,17 @@
+schema: tome-engine/1
+name: xberg
+pages: [native]
+# 評估用（brief 055、ADR-0144），不是 TOME 的正式引擎。Node 24 直接跑 TypeScript。
+command: [node, main.ts]
+license:
+  code: MIT
+  # RT-DETR（Docling heron 的 ONNX 版）是 Apache-2.0，TATR 的上游是 MIT。
+  weights: Apache-2.0 AND MIT
+setup:
+  kind: none
+  prepare: true
+# 執行時 MUST 離線（ADR-0039）。權重在 tome engine add 時下載好，轉接器執行前先驗 SHA-256。
+env:
+  HF_HUB_OFFLINE: '1'
+  HF_HUB_DISABLE_TELEMETRY: '1'
+  XBERG_TESSDATA_SYSTEM_PATHS: '0'
