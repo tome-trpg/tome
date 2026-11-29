@@ -30,6 +30,8 @@ const LETTER = /\p{L}/gu;
 const NUMBER = /\d{1,3}(?:,\d{3})+(?!\d)|\d+(?:\.\d+)?/g;
 /** 拿掉例外詞時留一個字元，兩邊的字才不會接成新的詞。 */
 const REMOVED = '￼';
+/** `keep_source` 詞條遮蔽後的佔位符種類，跟 `units.ts` 遮蔽時寫的一樣。 */
+const KEEP_SOURCE_KIND = 'keep_source';
 
 export type IssueCode =
   | 'tag_error'
@@ -90,6 +92,19 @@ function visible(segments: readonly Segment[]): string {
     .map((item) => {
       if (item.type === 'text') return item.text;
       return item.type === 'ph' ? '' : visible(item.children);
+    })
+    .join('');
+}
+
+/**
+ * 還原後的譯文：佔位符換回被遮蔽的原文，鎖定譯名用它比（ADR-0148）。對不上的編號拿到 undefined，
+ * `join` 把它當成空字串；那已經是 `placeholder_mismatch`。
+ */
+function restored(segments: readonly Segment[], hidden: ReadonlyMap<string, string>): string {
+  return segments
+    .map((item) => {
+      if (item.type === 'text') return item.text;
+      return item.type === 'ph' ? hidden.get(item.id) : restored(item.children, hidden);
     })
     .join('');
 }
@@ -255,17 +270,50 @@ function notes(segments: readonly Segment[]): Problem[] {
   });
 }
 
-/** 比文字的檢查，模型的片段與人工譯文共用（ADR-0126）。`source` 是遮蔽後看得到的原文。 */
-function textProblems(unit: Pick<VerifiableUnit, 'source' | 'role'>, source: string, translation: string, context: VerifyContext): Problem[] {
+/**
+ * 鎖定譯名比對還原後的譯文 `full`（ADR-0148）。卡的原文含被遮蔽的字、譯名卻不含時，模型看不到那個字，
+ * 照卡寫不出來：這張卡在這個單位不要求，譯名不在時只報告。
+ */
+function termProblems(
+  unit: Pick<VerifiableUnit, 'placeholders'>,
+  hits: readonly LocalizedTerm[],
+  full: string,
+): Problem[] {
+  return hits.flatMap(({ text, term }): Problem[] => {
+    if (full.includes(term.target)) return [];
+    const conflict = unit.placeholders.find((hidden) => text.includes(hidden.text) && !term.target.includes(hidden.text));
+    const detail = { term: text, target: term.target };
+    return conflict === undefined
+      ? [{ code: 'term_missing', level: 'resend', detail }]
+      : [{ code: 'term_missing', level: 'report', detail: { ...detail, masked: conflict.text } }];
+  });
+}
+
+/**
+ * 模型在看得到的文字裡多打了 `keep_source` 被遮蔽的字，還原後會多一份（ADR-0148）：
+ * 比原文看得到的文字多就重送，次數不重疊地數。模式（骰子等）遮蔽的不算。
+ */
+function typedProblems(unit: Pick<VerifiableUnit, 'placeholders'>, source: string, translation: string): Problem[] {
+  const kept = new Set(unit.placeholders.filter(({ kind }) => kind === KEEP_SOURCE_KIND).map(({ text }) => text));
+  const extra = [...kept].filter((word) => translation.split(word).length > source.split(word).length);
+  return extra.length === 0 ? [] : [{ code: 'placeholder_mismatch', level: 'resend', detail: { extra: extra.join(' ') } }];
+}
+
+/**
+ * 比文字的檢查，模型的片段與人工譯文共用（ADR-0126）。`source` 是遮蔽後看得到的原文，`translation`
+ * 是看得到的譯文，`full` 是還原後的譯文，只給鎖定譯名比（ADR-0148）。
+ */
+function textProblems(
+  unit: Pick<VerifiableUnit, 'source' | 'role' | 'placeholders'>,
+  source: string,
+  translation: string,
+  full: string,
+  context: VerifyContext,
+): Problem[] {
   const hits = hitTerms(unit, context.terms);
-  const lost = hits.filter(({ term }) => !translation.includes(term.target));
   return [
     ...numberProblems(source, translation),
-    ...lost.map(({ text, term }): Problem => ({
-      code: 'term_missing',
-      level: 'resend',
-      detail: { term: text, target: term.target },
-    })),
+    ...termProblems(unit, hits, full),
     ...scriptProblems(translation, hits, context.language),
     ...lengthProblems(source, translation, context.language),
     ...wordingProblems(translation, context),
@@ -280,11 +328,15 @@ function checkSegments(
   context: VerifyContext,
 ): Problem[] {
   const original = maskedSegments(unit.masked);
+  const source = visible(original);
+  const translation = visible(segments);
+  const hidden = new Map(unit.placeholders.map(({ id, text }) => [String(id), text]));
   return [
     ...(sameMarks(inlineMarks(original), inlineMarks(segments))
       ? []
       : [{ code: 'placeholder_mismatch', level: 'resend' } as const]),
-    ...textProblems(unit, visible(original), visible(segments), context),
+    ...typedProblems(unit, source, translation),
+    ...textProblems(unit, source, translation, restored(segments, hidden), context),
     ...notes(segments),
   ];
 }
@@ -292,6 +344,7 @@ function checkSegments(
 /**
  * 人工譯文的零 token 檢查（ADR-0126）：跟模型譯文同一套比文字的規則，全部只報告，不改狀態、不重送。
  * 遮蔽的內容已經放回去了，每個先拿掉一次再比，找不到的算不見；使用者寫的粗體、斜體記號 `*` 也拿掉。
+ * 鎖定譯名比對使用者寫的全文，被遮蔽的字不拿掉（ADR-0148）。
  */
 export function humanProblems(unit: VerifiableUnit, text: string, context: VerifyContext): Problem[] {
   let rest = text;
@@ -304,7 +357,7 @@ export function humanProblems(unit: VerifiableUnit, text: string, context: Verif
   }
   const problems: Problem[] = [
     ...(missing.length === 0 ? [] : [{ code: 'placeholder_mismatch', level: 'report', detail: { missing: missing.join(' ') } } as const]),
-    ...textProblems(unit, visibleText(unit.masked), rest.replaceAll('*', ''), context),
+    ...textProblems(unit, visibleText(unit.masked), rest.replaceAll('*', ''), text.replaceAll('*', ''), context),
   ];
   return problems.map((problem) => ({ ...problem, level: 'report' }));
 }

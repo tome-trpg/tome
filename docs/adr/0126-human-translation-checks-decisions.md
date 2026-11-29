@@ -22,6 +22,8 @@ ADR-0125 第 1 項把回合 031 拆出 040「人工譯文的檢查」：人工�
 
 1. **定案 ADR-0113 第 23 項：人工譯文跑零 token 檢查，只報告**（維護者選的，問題第 2 項）。檢查不改狀態、不重送、不改結束碼、不擋 `tome assemble`。人工譯文的優先序最高（ADR-0012），刻意的寫法不該被擋下，但掉了數字、混入簡體字、還留著舊譯名是使用者會想知道的。
 2. 跟模型譯文**同一套比文字的規則**：數字（掉了、多出）、鎖定譯名、混入別的字體、長度、中國大陸用語、代名詞、機翻腔；模型譯文的「遮蔽標記一樣」在這裡改成「每個遮蔽內容的原文還找得到（同樣的次數）」。標籤、單位、模型的註記不查（問題第 3 項）。比之前先整理人工譯文：每個遮蔽內容拿掉一次（換成一個不會接成詞的字元；長的先拿，一樣長的照原本的順序，`1d6` 才不會切進 `11d6`，PR 審查時找到），使用者寫的粗體、斜體記號 `*` 拿掉；比的原文跟模型譯文一樣是遮蔽後看得到的文字（細節第 2 項）。
+
+   2026-11-29 由 ADR-0148 第 4 項修改：鎖定譯名比對使用者寫的全文（拿掉 `*`），每個遮蔽內容拿掉一次的整理只用在其他檢查。這一項的斷言移到 ADR-0148。
 3. 問題記在同一張 `issue` 表、用同樣的代碼，**全部記成 `report` 等級**，不加遷移（維護者選的，問題第 4 項）。
 4. **什麼時候查**（問題第 5 項、細節第 3 項）：`tome sync` 查這次存的人工譯文，`tome verify` 查全部人工譯文（鎖定譯名、語言資料可能改了，重查不花錢），兩者都用結果換掉那些單位原本的問題。`applyHuman` 不查、也**不碰問題**：`syncUnits` 重寫單位用 `INSERT OR REPLACE`，`human` 會變回 0、問題卻還在（`issue` 沒有外鍵），套回時分不出文字有沒有變。修改 ADR-0125 第 8 項的「問題清掉」與第 10 項的「`tome verify` 不重驗人工譯文」：不用模型的回應重驗，但跑這裡的檢查。
 5. `tome sync` 時規則包讀不全：人工譯文照樣存、照樣套回，這次存的單位不查、原本的問題清掉，規則包的發現照 `tome verify` 的做法報出來（細節第 4 項）。
@@ -43,7 +45,6 @@ ADR-0125 第 1 項把回合 031 拆出 040「人工譯文的檢查」：人工�
 ## 驗證
 
 <!-- @assert-count target="src/core/verify.ts" symbol="return problems.map((problem) => ({ ...problem, level: 'report' }));" expected="1" reason="第 1、3 項：人工譯文的問題全部只報告" -->
-<!-- @assert-count target="src/core/verify.ts" symbol="...textProblems(unit, visible(original), visible(segments), context)," expected="1" reason="第 2 項：模型的片段與人工譯文用同一套比文字的規則" -->
 <!-- @assert-count target="src/core/verify.ts" symbol="const human = checkHumans(store, context);" expected="1" reason="第 4 項：tome verify 查全部人工譯文" -->
 <!-- @assert-count target="src/core/sync.ts" symbol="const human = checkHumans(store, context, new Set(saved));" expected="1" reason="第 4 項：tome sync 查這次存的人工譯文" -->
 <!-- @assert-count target="src/core/human.ts" symbol="DELETE FROM issue" expected="0" comments="include" reason="第 4 項：套回人工譯文時不碰問題" -->
