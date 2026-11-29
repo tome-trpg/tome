@@ -68,7 +68,7 @@ protectedFiles:
 
 - [x] `npm run spec`、`npm run typecheck`、`npm test`、`npm run licenses` 在本機都通過
 - [x] `npx --no-install @spec-family/spec-harness audit` 沒有超出範圍的檔案
-- [ ] `specs`、`test` 在 CI 第一次跑就通過，沒有靠重跑
+- [x] `specs`、`test` 在 CI 第一次跑就通過，沒有靠重跑（`0dbffc3`：specs run 46266106226、test run 46266106221，attempt 1，兩個平台都成功；CodeQL 也成功）
 - [x] ADR、白皮書、CHANGELOG 與 PR 都不含書本文字與商業書的書名
 - [x] `package.json` 仍是 `"private": true`
 
