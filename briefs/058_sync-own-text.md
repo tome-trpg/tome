@@ -40,7 +40,7 @@ protectedFiles:
 * 不改 `render`、`render_file`、`human`、`sync_change`、`sync_file` 的格式，不加遷移，不重查已經存下的人工譯文。
 * 不改用每個區塊前的看不見標記（ADR-0125 的替代方案）。
 * 不把 `sync.ts` 加進 `mutation.yml` 的模組，不改 workflow。
-* 不碰 050 要改的地方：CHANGELOG 的 0.1.0 一節、`package.json` 的版本、白皮書的目前階段、ADR-0146 的索引列。
+* 不碰 050 要改的地方：CHANGELOG 的 0.1.0 一節、`package.json` 的版本、白皮書的目前階段、050 收尾那份 ADR 的索引列。
 * 測試只用合成文字。
 * 不加相依。
 
