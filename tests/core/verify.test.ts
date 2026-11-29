@@ -258,6 +258,119 @@ describe('the longest match (ADR-0133)', () => {
   });
 });
 
+// 鎖定的卡包住 keep_source 被遮蔽的字：命中照舊，譯名比對還原後的譯文（ADR-0148）。
+describe('locked terms over masked text (ADR-0148)', () => {
+  const VIGOR = 'Vigor (VIG): the warden keeps watch over the old ferry until the morning bell.';
+  const vigor = unit(VIGOR, [{ start: 7, end: 10, kind: 'keep_source' }]);
+  const terms = [term('Vigor (VIG', '活力（VIG）'), term('VIG', 'VIG', { keep_source: true })];
+  const REST = '：看守人整夜守望老渡口，直到晨鐘響起。';
+
+  it('still hits the card that holds the masked text', () => {
+    expect(vigor.masked).toBe('Vigor (<ph id="1" kind="keep_source"/>): the warden keeps watch over the old ferry until the morning bell.');
+    expect(hitTerms(vigor, terms).map(({ text }) => text)).toEqual(['Vigor (VIG']);
+  });
+
+  it('passes a translation that writes the placeholder where the target holds the masked text', () => {
+    const verdict = verifyFragment(vigor, `<s id="1">活力（<ph id="1"/>）${REST}</s>`, context({ terms }));
+    expect(verdict.problems).toEqual([]);
+    expect(verdict.passed).toBe(true);
+    expect(verdict.translation).toBe(`活力（VIG）${REST}`);
+  });
+
+  it('resends the masked text typed again right by its placeholder, which would come back twice', () => {
+    const verdict = verifyFragment(vigor, `<s id="1">活力（VIG<ph id="1"/>）${REST}</s>`, context({ terms }));
+    expect(verdict.problems).toEqual([
+      { code: 'placeholder_mismatch', level: 'resend', detail: { extra: 'VIG' } },
+      { code: 'term_missing', level: 'resend', detail: { term: 'Vigor (VIG', target: '活力（VIG）' } },
+    ]);
+    expect(verdict.passed).toBe(false);
+    expect(verdict.translation).toBeNull();
+  });
+
+  it('resends the masked text typed again anywhere else in the translation', () => {
+    const verdict = verifyFragment(vigor, `<s id="1">活力（<ph id="1"/>）：看守人整夜守望老渡口，VIG 直到晨鐘響起。</s>`, context({ terms }));
+    expect(verdict.problems).toEqual([{ code: 'placeholder_mismatch', level: 'resend', detail: { extra: 'VIG' } }]);
+  });
+
+  it('counts the masked text the source also shows, so writing it as often is no extra', () => {
+    const twice = unit('Vigor (VIG) and VIG again keep the warden awake by the old ferry all night.', [
+      { start: 7, end: 10, kind: 'keep_source' },
+    ]);
+    const fragment = '<s id="1">活力（<ph id="1"/>）與 VIG 讓看守人在老渡口整夜醒著。</s>';
+    expect(verifyFragment(twice, fragment, context({ terms }))).toMatchObject({ problems: [], passed: true });
+    const more = '<s id="1">活力（<ph id="1"/>）與 VIG、VIG 讓看守人在老渡口整夜醒著。</s>';
+    expect(verifyFragment(twice, more, context({ terms })).problems).toEqual([
+      { code: 'placeholder_mismatch', level: 'resend', detail: { extra: 'VIG' } },
+    ]);
+  });
+
+  it('names each masked text once, however many placeholders hide it', () => {
+    const source = 'VIG and WIT, then VIG once more, keep the warden awake by the old ferry all night.';
+    const both = unit(source, [
+      { start: 0, end: 3, kind: 'keep_source' },
+      { start: 8, end: 11, kind: 'keep_source' },
+      { start: 18, end: 21, kind: 'keep_source' },
+    ]);
+    const fragment = '<s id="1"><ph id="1"/>與<ph id="2"/>，再一次<ph id="3"/>，讓看守人 WIT VIG 在老渡口整夜醒著。</s>';
+    expect(verifyFragment(both, fragment, context()).problems).toEqual([
+      { code: 'placeholder_mismatch', level: 'resend', detail: { extra: 'VIG WIT' } },
+    ]);
+  });
+
+  it('does not count what a pattern masks, such as dice', () => {
+    const dice = unit('Roll 1D6 before the warden crosses the old ferry at night.', [{ start: 5, end: 8, kind: 'dice' }]);
+    const verdict = verifyFragment(dice, '<s id="1">擲<ph id="1"/>（1D6），看守人才在夜裡渡過老渡口。</s>', context());
+    expect(codes(verdict)).not.toContain('placeholder_mismatch');
+    expect(verdict.passed).toBe(true);
+  });
+
+  it('passes dice inside a locked target where the translation writes the placeholder', () => {
+    const check = unit('Make a D20 Check before the warden crosses the old ferry at night.', [{ start: 7, end: 10, kind: 'dice' }]);
+    const terms = [term('D20 Check', 'D20 檢定')];
+    expect(hitTerms(check, terms).map(({ text }) => text)).toEqual(['D20 Check']);
+    const verdict = verifyFragment(check, '<s id="1">看守人在夜裡渡過老渡口之前，先做 <ph id="1"/> 檢定。</s>', context({ terms }));
+    expect(verdict.problems).toEqual([]);
+  });
+
+  it('still resends a lost target where a placeholder sits elsewhere in the unit', () => {
+    const dice = unit('The Warden rolls 1D6 before crossing the old ferry at night.', [{ start: 17, end: 20, kind: 'dice' }]);
+    const verdict = verifyFragment(dice, '<s id="1">守衛擲<ph id="1"/>，然後在夜裡渡過老渡口。</s>', context({ terms: [term('Warden', '看守人')] }));
+    expect(verdict.problems).toEqual([{ code: 'term_missing', level: 'resend', detail: { term: 'Warden', target: '看守人' } }]);
+  });
+
+  describe('a card at odds with the masking', () => {
+    const ARMOR = 'Armor and SIZ protect the warden at the old ferry through the night.';
+    const armor = unit(ARMOR, [{ start: 10, end: 13, kind: 'keep_source' }]);
+    const odd = [term('Armor and SIZ', '護甲與體型'), term('SIZ', 'SIZ', { keep_source: true })];
+
+    it('is not wanted, and only reports a target it cannot find, with the masked text', () => {
+      const verdict = verifyFragment(armor, '<s id="1">護甲與<ph id="1"/>在夜裡保護老渡口的看守人。</s>', context({ terms: odd }));
+      expect(verdict.problems).toEqual([
+        { code: 'term_missing', level: 'report', detail: { term: 'Armor and SIZ', target: '護甲與體型', masked: 'SIZ' } },
+      ]);
+      expect(verdict.passed).toBe(true);
+    });
+
+    it('reports nothing where the target is there after all', () => {
+      const verdict = verifyFragment(armor, '<s id="1">護甲與體型（<ph id="1"/>）在夜裡保護老渡口的看守人。</s>', context({ terms: odd }));
+      expect(verdict.problems).toEqual([]);
+    });
+  });
+
+  it('checks a human translation against the whole text the reader wrote', () => {
+    expect(humanProblems(vigor, `活力（VIG）${REST}`, context({ terms }))).toEqual([]);
+    expect(humanProblems(vigor, `**活力**（VIG）${REST}`, context({ terms }))).toEqual([]);
+    expect(humanProblems(vigor, `活力（STR）${REST}`, context({ terms }))).toEqual([
+      { code: 'placeholder_mismatch', level: 'report', detail: { missing: 'VIG' } },
+      { code: 'term_missing', level: 'report', detail: { term: 'Vigor (VIG', target: '活力（VIG）' } },
+    ]);
+    const armor = unit('Armor and SIZ protect the warden at the old ferry through the night.', [{ start: 10, end: 13, kind: 'keep_source' }]);
+    expect(humanProblems(armor, '護甲與SIZ在夜裡保護老渡口的看守人。', context({ terms: [term('Armor and SIZ', '護甲與體型')] }))).toEqual([
+      { code: 'term_missing', level: 'report', detail: { term: 'Armor and SIZ', target: '護甲與體型', masked: 'SIZ' } },
+    ]);
+  });
+});
+
 describe('bookTerms: the locked entity cards and the pack terms (ADR-0120)', () => {
   const source = 'The Warden lights a lantern at the old Ferry before dawn.';
   const translation = '在黎明之前，看守人點亮老渡口的提燈，等候第一班船靠岸。';
