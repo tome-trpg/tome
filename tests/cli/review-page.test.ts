@@ -274,6 +274,8 @@ describe('pages (ADR-0147)', () => {
     expect(pageOf(cards, 1, 75).page).toBe(2);
     expect(pageOf(cards, 3, 50).page).toBe(1);
     expect(pageOf(cards, 1, 101).page).toBe(3);
+    // 清單的第一張也算在清單裡。
+    expect(pageOf(cards, 3, 1).page).toBe(1);
     // 不在清單裡的卡（篩掉了、或已經決定過）不改頁數。
     expect(pageOf(cards, 2, 999).page).toBe(2);
   });
@@ -305,6 +307,14 @@ describe('pages (ADR-0147)', () => {
     expect(pagers(last)[0]).toBe('<nav class="pager"><a href="/t0ken/?tab=review&amp;page=2" rel="prev">上一頁</a><span>第 3 頁，共 3 頁</span></nav>');
     // 「顯示 … 筆」照舊是篩選後的全部，不是這一頁的張數。
     expect(last).toContain('顯示 120 筆，共 120 筆。');
+  });
+
+  it('offers to lock the page only on the review tab, and only when the page has cards', () => {
+    expect(renderPage(model(many(3)), reviewPageTexts)).toContain('這一頁全部鎖定（3 張）');
+    expect(renderPage(model(many(120), { page: 3 }), reviewPageTexts)).toContain('<input type="hidden" name="page" value="3"><button type="submit">這一頁全部鎖定（20 張）</button>');
+    expect(renderPage(model([]), reviewPageTexts)).not.toContain('cards/lock-page');
+    const locked = { ...model([]), tab: 'locked' as const, cards: { review: [], locked: many(3), skipped: [] } };
+    expect(renderPage(locked, reviewPageTexts)).not.toContain('cards/lock-page');
   });
 
   it('pages the cards left after the filter, and links to the tab it is on', () => {

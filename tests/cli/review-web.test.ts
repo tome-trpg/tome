@@ -567,6 +567,9 @@ describe('tome glossary review --web (ADR-0138)', () => {
       const after = await call(new URL(location, web.url).toString());
       expect(after.body).toContain('第 2 頁，共 2 頁');
       expect(after.body).toContain(`id="card-${ids.at(-2) ?? 0}" tabindex="0" data-focus`);
+      // 整頁鎖定照表單的頁數：第二頁剩 12 張，Harrow Gate 沒有譯名，鎖定 11 張。
+      const bulk = await web.post('cards/lock-page', { tab: 'review', page: '2' });
+      expect(bulk.headers.location).toContain('?tab=review&page=2&done=lock_page&locked=11&skipped=1');
     } finally {
       await web.stop();
     }
@@ -574,6 +577,13 @@ describe('tome glossary review --web (ADR-0138)', () => {
 
   it('locks every card on the page as stored, skips one with no target, and keeps to the filter (ADR-0147)', async () => {
     const lib = await book();
+    withStore(lib.home, (store) => {
+      // 沒有類別、性別與代名詞，但有語域：整頁鎖定照存著的樣子留著，不把空的填成別的值。
+      store.run(
+        `INSERT INTO entity (source, target, status, origin, sources, occurrences, register, created_at, updated_at)
+         VALUES ('Tide Stones', '潮石', 'proposed', 'pass0', '["caps"]', 6, '古風', 't', 't')`,
+      );
+    });
     const web = await openWeb(lib);
     try {
       // 先只看 place：這一頁只有 Salt Marsh。
@@ -585,14 +595,21 @@ describe('tome glossary review --web (ADR-0138)', () => {
       expect(card(lib.home, 'Grey Warden')).toMatchObject({ status: 'proposed' });
       expect((await call(new URL(placeOnly.headers.location ?? '', web.url).toString())).body).toContain('已鎖定這一頁的 1 張。');
 
-      // 清掉篩選：Grey Warden 照存著的性別與代名詞鎖定，Harrow Gate 沒有譯名，留在待人審。
+      // 清掉篩選：Grey Warden 照存著的性別與代名詞、Tide Stones 照存著的語域鎖定，Harrow Gate 沒有譯名，留在待人審。
       await web.post('view', { tab: 'review', clear: '1' });
       const rest = await web.post('cards/lock-page', { tab: 'review', page: 'x' });
-      expect(rest.headers.location).toContain('page=1&done=lock_page&locked=1&skipped=1');
+      expect(rest.headers.location).toContain('?tab=review&page=1&done=lock_page&locked=2&skipped=1');
       expect(card(lib.home, 'Grey Warden')).toMatchObject({ status: 'locked', decided_by: 'human', target: '灰色守望者' });
+      const stored = (source: string): Record<string, unknown> =>
+        withStore(lib.home, (store) => store.get<Record<string, unknown>>('SELECT class, gender, pronoun, register FROM entity WHERE source = ?', source) ?? {});
+      expect(stored('Grey Warden')).toEqual({ class: 'person', gender: 'female', pronoun: '她', register: null });
+      expect(card(lib.home, 'Tide Stones')).toMatchObject({ status: 'locked', target: '潮石' });
+      expect(stored('Tide Stones')).toEqual({ class: null, gender: null, pronoun: null, register: '古風' });
       expect(card(lib.home, 'Harrow Gate')).toMatchObject({ status: 'failed' });
       const after = await call(new URL(rest.headers.location ?? '', web.url).toString());
-      expect(after.body).toContain('已鎖定這一頁的 1 張；1 張沒有譯名或內容不合規定，留在待人審。');
+      expect(after.body).toContain('已鎖定這一頁的 2 張；1 張沒有譯名或內容不合規定，留在待人審。');
+      // 轉址沒帶張數時，提示當成 0 張。
+      expect((await call(new URL('?tab=review&done=lock_page', web.url).toString())).body).toContain('已鎖定這一頁的 0 張。');
       expect(articles(after.body)).toBe(1);
       // 已鎖定的分頁沒有整頁鎖定。
       expect((await call(new URL('?tab=locked', web.url).toString())).body).not.toContain('cards/lock-page');
