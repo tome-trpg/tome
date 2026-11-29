@@ -1,5 +1,5 @@
 ---
-status: active
+status: archived
 date: 2026-11-29
 type: defect
 wave: 59
@@ -26,7 +26,15 @@ protectedFiles:
   - schemas/**
   - systems/**
   - tools/**
+integrity: sha256-001afa8404b061e68676b985a3eaeda243a0447940450dc3d4c9e535128e046b
 ---
+
+<!-- spec-brief:banner -->
+> **Archived 2026-11-29.**
+> Merged in pull request [#113](https://github.com/tome-trpg/tome/pull/113).
+> Recorded at commit `bcbf791`: 7 files changed, +200 −1.
+> The body below describes the tree before execution and is not maintained.
+<!-- /spec-brief:banner -->
 
 # 058 — sync 不拿別的區塊的文字
 
