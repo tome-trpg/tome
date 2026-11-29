@@ -40,6 +40,8 @@ summary { cursor: pointer; color: var(--muted); }
 .roles { border: 0; padding: 0; margin: 0.25rem 0 0; }
 .roles legend { font-size: 0.9rem; color: var(--muted); }
 .actions { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+.pager { display: flex; gap: 1rem; align-items: center; margin: 0.5rem 0; }
+.pager a { color: var(--accent); }
 `;
 
 export const SCRIPT = `

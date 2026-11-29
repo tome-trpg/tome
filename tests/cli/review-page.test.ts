@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { reviewPageTexts } from '../../src/cli/messages.ts';
-import { ALL_CARDS, escapeHtml, renderPage, visible, type PageModel } from '../../src/cli/review/page.ts';
+import { ALL_CARDS, escapeHtml, PAGE_SIZE, pageOf, renderPage, visible, type PageModel } from '../../src/cli/review/page.ts';
 import { formInput } from '../../src/cli/review/server.ts';
 import type { ReviewCard } from '../../src/core/glossary.ts';
 import { GOLDEN_MODELS } from './review-golden.ts';
@@ -211,6 +211,7 @@ describe('renderPage, word for word', () => {
       '<form class="filters" method="post" action="/t0ken/view"><input type="hidden" name="tab" value="review"><label class="field wide"><span>搜尋原文或譯名</span><input type="search" id="search" name="q" value="" autocomplete="off"></label><label class="field"><span>類別</span><select name="kind"><option value="" selected>全部類別</option><option value="-">沒有類別</option><option value="person">person</option><option value="place">place</option></select></label><label class="field"><span>提議</span><select name="proposal"><option value="all" selected>全部</option><option value="with">有提議</option><option value="without">沒有提議</option></select></label><button type="submit">篩選</button><button type="submit" name="clear" value="1" class="secondary">清除條件</button></form>',
       '<p class="notice" role="status">已鎖定 #1。</p>',
       '<p class="muted">顯示 2 筆，共 2 筆。</p>',
+      '<form class="bulk" method="post" action="/t0ken/cards/lock-page"><input type="hidden" name="tab" value="review"><input type="hidden" name="page" value="1"><button type="submit">這一頁全部鎖定（2 張）</button></form>',
       `<main>${first}${second}</main>`,
       ...TAIL,
     ].join('\n');
@@ -250,6 +251,83 @@ describe('renderPage, word for word', () => {
     expect(renderPage(model as PageModel, reviewPageTexts)).toBe(expected);
   });
 });
+
+describe('pages (ADR-0147)', () => {
+  const many = (count: number): ReviewCard[] => Array.from({ length: count }, (_, index) => card(index + 1));
+  const ids = (cards: readonly ReviewCard[]): number[] => cards.map(({ id }) => id);
+  const pagers = (html: string): string[] => html.match(/<nav class="pager">.*?<\/nav>/g) ?? [];
+
+  it('splits the cards into pages of 50, the last page holding the rest', () => {
+    expect(PAGE_SIZE).toBe(50);
+    const cards = many(120);
+    expect(pageOf(cards, 1, null)).toMatchObject({ page: 1, pages: 3 });
+    expect(ids(pageOf(cards, 1, null).cards)).toEqual(ids(cards.slice(0, 50)));
+    expect(ids(pageOf(cards, 2, null).cards)).toEqual(ids(cards.slice(50, 100)));
+    expect(ids(pageOf(cards, 3, null).cards)).toEqual(ids(cards.slice(100)));
+    expect(pageOf(many(50), 1, null)).toMatchObject({ page: 1, pages: 1 });
+    expect(pageOf(many(51), 2, null).cards).toHaveLength(1);
+    expect(pageOf([], 1, null)).toMatchObject({ cards: [], page: 1, pages: 1 });
+  });
+
+  it('turns to the page of the card in focus, over the page asked for', () => {
+    const cards = many(120);
+    expect(pageOf(cards, 1, 75).page).toBe(2);
+    expect(pageOf(cards, 3, 50).page).toBe(1);
+    expect(pageOf(cards, 1, 101).page).toBe(3);
+    // 清單的第一張也算在清單裡。
+    expect(pageOf(cards, 3, 1).page).toBe(1);
+    // 不在清單裡的卡（篩掉了、或已經決定過）不改頁數。
+    expect(pageOf(cards, 2, 999).page).toBe(2);
+  });
+
+  it('pulls a page it cannot read, or one out of range, back to the first or the last', () => {
+    const cards = many(120);
+    expect(pageOf(cards, Number.NaN, null).page).toBe(1);
+    expect(pageOf(cards, 1.5, null).page).toBe(1);
+    expect(pageOf(cards, undefined, null).page).toBe(1);
+    expect(pageOf(cards, 0, null).page).toBe(1);
+    expect(pageOf(cards, -2, null).page).toBe(1);
+    expect(pageOf(cards, 99, null).page).toBe(3);
+  });
+
+  it('draws the pager above and below the cards only when there is more than one page', () => {
+    expect(pagers(renderPage(model(many(50)), reviewPageTexts))).toEqual([]);
+    const first = renderPage(model(many(120)), reviewPageTexts);
+    expect(articlesOf(first)).toBe(50);
+    expect(pagers(first)).toEqual([
+      '<nav class="pager"><span>第 1 頁，共 3 頁</span><a href="/t0ken/?tab=review&amp;page=2" rel="next">下一頁</a></nav>',
+      '<nav class="pager"><span>第 1 頁，共 3 頁</span><a href="/t0ken/?tab=review&amp;page=2" rel="next">下一頁</a></nav>',
+    ]);
+    const middle = renderPage(model(many(120), { page: 2 }), reviewPageTexts);
+    expect(pagers(middle)[0]).toBe(
+      '<nav class="pager"><a href="/t0ken/?tab=review&amp;page=1" rel="prev">上一頁</a><span>第 2 頁，共 3 頁</span><a href="/t0ken/?tab=review&amp;page=3" rel="next">下一頁</a></nav>',
+    );
+    const last = renderPage(model(many(120), { page: 3 }), reviewPageTexts);
+    expect(articlesOf(last)).toBe(20);
+    expect(pagers(last)[0]).toBe('<nav class="pager"><a href="/t0ken/?tab=review&amp;page=2" rel="prev">上一頁</a><span>第 3 頁，共 3 頁</span></nav>');
+    // 「顯示 … 筆」照舊是篩選後的全部，不是這一頁的張數。
+    expect(last).toContain('顯示 120 筆，共 120 筆。');
+  });
+
+  it('offers to lock the page only on the review tab, and only when the page has cards', () => {
+    expect(renderPage(model(many(3)), reviewPageTexts)).toContain('這一頁全部鎖定（3 張）');
+    expect(renderPage(model(many(120), { page: 3 }), reviewPageTexts)).toContain('<input type="hidden" name="page" value="3"><button type="submit">這一頁全部鎖定（20 張）</button>');
+    expect(renderPage(model([]), reviewPageTexts)).not.toContain('cards/lock-page');
+    const locked = { ...model([]), tab: 'locked' as const, cards: { review: [], locked: many(3), skipped: [] } };
+    expect(renderPage(locked, reviewPageTexts)).not.toContain('cards/lock-page');
+  });
+
+  it('pages the cards left after the filter, and links to the tab it is on', () => {
+    const cards = many(120).map((one) => (one.id % 2 === 0 ? { ...one, class: 'place' } : one));
+    const html = renderPage({ ...model([]), tab: 'locked', cards: { review: [], locked: cards, skipped: [] }, view: { ...ALL_CARDS, kind: 'place' } }, reviewPageTexts);
+    expect(articlesOf(html)).toBe(50);
+    expect(pagers(html)[0]).toBe('<nav class="pager"><span>第 1 頁，共 2 頁</span><a href="/t0ken/?tab=locked&amp;page=2" rel="next">下一頁</a></nav>');
+  });
+});
+
+function articlesOf(html: string): number {
+  return html.match(/<article /g)?.length ?? 0;
+}
 
 describe('formInput', () => {
   it('reads an unticked box of the page form as off, and leaves it to the defaults otherwise', () => {

@@ -529,11 +529,14 @@
     },
     "action": {
       "lock": "鎖定",
-      "reject": "拒絕"
+      "reject": "拒絕",
+      "lock_page": "這一頁全部鎖定（{count} 張）"
     },
     "done": {
       "lock": "已鎖定 #{id}。",
-      "reject": "已拒絕 #{id}。"
+      "reject": "已拒絕 #{id}。",
+      "lock_page": "已鎖定這一頁的 {locked} 張。",
+      "lock_page_skipped": "已鎖定這一頁的 {locked} 張；{skipped} 張沒有譯名或內容不合規定，留在待人審。"
     },
     "renamed": "已鎖定的譯名有變更：{replaced} 個已翻譯的單位已改用新的譯名，{resend} 個會重新送出，{reset} 個需要重新翻譯，{in_flight} 個仍在批次中。重新送出或翻譯前，請先執行 tome estimate {book} 確認費用。",
     "error": {
@@ -546,6 +549,11 @@
       "other": "這張卡的內容不合規定，沒有套用。"
     },
     "empty": "這一頁沒有符合條件的卡片。",
-    "rejected": "不接受這個請求。"
+    "rejected": "不接受這個請求。",
+    "pager": {
+      "previous": "上一頁",
+      "next": "下一頁",
+      "position": "第 {page} 頁，共 {pages} 頁"
+    }
   }
 }
