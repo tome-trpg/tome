@@ -829,7 +829,7 @@ const op: fc.Arbitrary<Op> = fc.oneof(
   fc.record({ type: fc.constant('move' as const), at: fc.nat(20), to: fc.nat(20) }),
 );
 
-describe('H-12: tome sync never writes to another block (ADR-0125)', () => {
+describe('H-12: tome sync never writes to another block (ADR-0125)', { timeout: 1_200_000 }, () => {
   // 開發時性質測試找到、逐一修掉的反例，固定留著，不靠亂數再碰到。
   const salt = (count: number): string[] => Array.from({ length: count }, () => 'salt salt salt salt');
   const FOUND: readonly (readonly [string, readonly string[], readonly Op[]])[] = [
@@ -893,7 +893,7 @@ describe('H-12: tome sync never writes to another block (ADR-0125)', () => {
           expect(own || replaced, `${block_id} got text that is not its own`).toBe(true);
         }
       }),
-      { numRuns: 1000 },
+      { numRuns: 20000 },
     );
   });
 
@@ -912,7 +912,7 @@ describe('H-12: tome sync never writes to another block (ADR-0125)', () => {
           expect(same || replaced, `${block_id} got a text that is not its final one`).toBe(true);
         }
       }),
-      { numRuns: 1000 },
+      { numRuns: 20000 },
     );
   });
 
@@ -927,7 +927,7 @@ describe('H-12: tome sync never writes to another block (ADR-0125)', () => {
         expect(changes).toEqual([]);
         expect(edits).toEqual(after.flatMap((markdown, index) => (chosen[index] ? [{ block_id: `b${index}`, markdown }] : [])));
       }),
-      { numRuns: 300 },
+      { numRuns: 6000 },
     );
   });
 
@@ -966,7 +966,7 @@ describe('H-12: tome sync never writes to another block (ADR-0125)', () => {
       fc.property(paragraphs, joins, fc.array(op, { maxLength: 6 }), (texts, together, ops) => {
         ownTextOnly(texts, together, ops);
       }),
-      { numRuns: 1000 },
+      { numRuns: 20000 },
     );
   });
 
@@ -982,7 +982,7 @@ describe('H-12: tome sync never writes to another block (ADR-0125)', () => {
         const touched = [...new Set(owner.filter((_block, index) => chosen[index]))];
         expect(edits).toEqual(touched.map((block) => ({ block_id: `b${block}`, markdown: after.filter((_text, index) => owner[index] === block).join('\n\n') })));
       }),
-      { numRuns: 300 },
+      { numRuns: 6000 },
     );
   });
 });
