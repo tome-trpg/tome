@@ -52,15 +52,15 @@ protectedFiles:
 
 ## Invariants
 
-- [ ] `npm run spec`、`npm run typecheck`、`npm test`、`npm run licenses` 在本機都通過
-- [ ] seed 193537232 的 counterexample 固定在 `SEVERAL`，「拆兩半、前半搬到被刪掉的區塊的位置」固定在 `FOUND`，兩個都記成回收不了
-- [ ] 反向的測試：別的區塊沒動時，把一個區塊刪到只剩一段那個區塊裡也有的字，照樣回收成它的修改
-- [ ] 既有的 H-12 性質測試不改條件就通過
-- [ ] PR 上暫時把 H-12 的次數加到 2 萬（300 次的加到 6,000），`test` 在 Ubuntu 與 Windows 的 runner 上通過，下一個 commit 改回原本的次數
-- [ ] ADR-0149 寫好，記下 057 合併後 `mutation.yml` 的數字（用 API 對過），白皮書 §9.1 有索引列，CHANGELOG `## 尚未標記` 的修正有一條
-- [ ] `specs`、`test` 在最後一個程式 commit 的 CI 第一次跑就通過，Windows 與 Ubuntu 都過，沒有靠重跑
-- [ ] `mutation-lines` 跑過改到的 `src/core/sync.ts` 行，存活的變異補上測試或說明
-- [ ] `npx --no-install @spec-family/spec-harness audit` 沒有錯誤
+- [x] `npm run spec`、`npm run typecheck`、`npm test`、`npm run licenses` 在本機都通過
+- [x] seed 193537232 的 counterexample 固定在 `SEVERAL`，「拆兩半、前半搬到被刪掉的區塊的位置」固定在 `FOUND`，兩個都記成回收不了
+- [x] 反向的測試：別的區塊沒動時，把一個區塊刪到只剩一段那個區塊裡也有的字，照樣回收成它的修改
+- [x] 既有的 H-12 性質測試不改條件就通過
+- [x] PR 上暫時把 H-12 的次數加到 2 萬（300 次的加到 6,000），`test` 在 Ubuntu 與 Windows 的 runner 上通過，下一個 commit 改回原本的次數
+- [x] ADR-0149 寫好，記下 057 合併後 `mutation.yml` 的數字（用 API 對過），白皮書 §9.1 有索引列，CHANGELOG `## 尚未標記` 的修正有一條
+- [x] `specs`、`test` 在最後一個程式 commit 的 CI 第一次跑就通過，Windows 與 Ubuntu 都過，沒有靠重跑
+- [x] `mutation-lines` 跑過改到的 `src/core/sync.ts` 行，存活的變異補上測試或說明
+- [x] `npx --no-install @spec-family/spec-harness audit` 沒有錯誤
 
 ## The Defect, Measured
 
