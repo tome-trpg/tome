@@ -97,14 +97,14 @@ function visible(segments: readonly Segment[]): string {
 }
 
 /**
- * 還原後的譯文：佔位符換回被遮蔽的原文，鎖定譯名用它比（ADR-0148）。對不上的編號是空字串，
- * 那已經是 `placeholder_mismatch`。
+ * 還原後的譯文：佔位符換回被遮蔽的原文，鎖定譯名用它比（ADR-0148）。對不上的編號拿到 undefined，
+ * `join` 把它當成空字串；那已經是 `placeholder_mismatch`。
  */
 function restored(segments: readonly Segment[], hidden: ReadonlyMap<string, string>): string {
   return segments
     .map((item) => {
       if (item.type === 'text') return item.text;
-      return item.type === 'ph' ? (hidden.get(item.id) ?? '') : restored(item.children, hidden);
+      return item.type === 'ph' ? hidden.get(item.id) : restored(item.children, hidden);
     })
     .join('');
 }

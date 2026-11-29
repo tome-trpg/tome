@@ -729,6 +729,14 @@ describe('human translations (ADR-0126)', () => {
     expect(humanProblems(unit(WARDEN), text, warden)).toEqual([]);
   });
 
+  it('takes the asterisks out before the other checks too, so they do not hide a word', () => {
+    const language = { ...profile, term_checks: [{ avoid: '提燈', prefer: '燈籠' }] };
+    const text = '看守人在每次渡河前清點 3 顆潮石，並在**提**燈上做記號。';
+    expect(humanProblems(unit(WARDEN), text, { ...warden, language })).toEqual([
+      { code: 'term_suspect', level: 'report', detail: { term: '提燈', prefer: '燈籠' } },
+    ]);
+  });
+
   it('reports every problem, whatever the reader wrote', () => {
     const piece = fc.constantFrom('看守人', '守望者', SOFT, '3', '1D100', '*', '，', '渡口', 'Warden', '作為一個');
     fc.assert(
