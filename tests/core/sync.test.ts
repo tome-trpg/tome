@@ -842,6 +842,12 @@ describe('H-12: tome sync never writes to another block (ADR-0125)', () => {
     ['a fragment of another block in the place of a deleted one', ['warden salt gate salt', 'salt salt salt salt', 'lantern lantern salt gate'], [{ type: 'split', at: 17 }, { type: 'move', at: 13, to: 15 }, { type: 'swap', at: 5 }, { type: 'delete', at: 0 }, { type: 'move', at: 2, to: 1 }]],
     ['an edited paragraph moved away, with a note in its place', salt(3), [{ type: 'add', at: 0 }, { type: 'edit', at: 6 }, { type: 'swap', at: 0 }, { type: 'swap', at: 6 }]],
     ['a note added before a moved and edited paragraph', [...salt(3), 'salt tide salt salt', 'salt salt salt salt'], [{ type: 'add', at: 18 }, { type: 'move', at: 16, to: 0 }, { type: 'edit', at: 0 }]],
+    // 058：拆出來的半段搬進被刪掉的區塊的位置，那串字在被刪的區塊裡也有，Dice 又偏向比較短的區塊。
+    [
+      'half of a split block, found in the deleted one too, moved into its place',
+      ['salt salt bridge salt', 'bridge bridge salt salt', 'salt salt lantern salt', 'warden salt salt warden'],
+      [{ type: 'delete', at: 0 }, { type: 'split', at: 1 }, { type: 'move', at: 1, to: 0 }],
+    ],
   ];
 
   it.each(FOUND)('never takes text that came from another block: %s', (_name, texts, ops) => {
@@ -856,6 +862,11 @@ describe('H-12: tome sync never writes to another block (ADR-0125)', () => {
       const replaced = source !== undefined && source.from.length === 0 && !kept.has(block);
       expect(own || replaced, `${block_id} got text that is not its own`).toBe(true);
     }
+  });
+
+  it('takes a block cut down to words another block also holds, while that block is unchanged', () => {
+    const unique = ['salt salt bridge salt', 'bridge bridge salt salt', 'salt salt lantern salt', 'warden salt salt warden'].map((text, index) => `${text} ${index}`);
+    expect(alignFile(olds(...unique), fileOf(['salt', ...unique.slice(1)])).edits).toEqual([{ block_id: 'b0', markdown: 'salt' }]);
   });
 
   it('takes an edit next to a block that shares many words with it', () => {
@@ -936,6 +947,13 @@ describe('H-12: tome sync never writes to another block (ADR-0125)', () => {
       ['marsh night salt salt', ...salt(9)],
       [false, true, false, false, false, true],
       [{ type: 'delete', at: 14 }, { type: 'move', at: 1, to: 3 }, { type: 'add', at: 10 }],
+    ],
+    // 058：050 的封存 commit 在 Windows CI 上抽中的反例（fast-check seed 193537232）。
+    [
+      'a piece of a split block, found in the deleted one too, moved into its place',
+      ['salt salt bridge salt', 'bridge bridge salt salt', 'salt salt lantern salt', 'warden salt salt warden'],
+      [false, false, false, false, false, false, false, false, false, false, false, false],
+      [{ type: 'delete', at: 0 }, { type: 'split', at: 1 }, { type: 'split', at: 1 }, { type: 'move', at: 0, to: 6 }],
     ],
   ];
 
