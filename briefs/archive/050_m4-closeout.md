@@ -1,5 +1,5 @@
 ---
-status: active
+status: archived
 date: 2026-11-29
 type: feature
 wave: 57
@@ -38,7 +38,15 @@ protectedFiles:
   - tools/**
   - tsconfig.json
   - vitest.config.ts
+integrity: sha256-7fc41073d6450d2466cc1fe3203b9388d875413de742035d5ad709850eefc6be
 ---
+
+<!-- spec-brief:banner -->
+> **Archived 2026-11-29.**
+> Merged in pull request [#112](https://github.com/tome-trpg/tome/pull/112).
+> Recorded at commit `2436b76`: 12 files changed, +309 −24.
+> The body below describes the tree before execution and is not maintained.
+<!-- /spec-brief:banner -->
 
 # 050 — M4 收尾
 
