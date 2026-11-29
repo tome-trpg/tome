@@ -53,18 +53,18 @@ protectedFiles:
 
 ## Invariants
 
-- [ ] `npm run spec`、`npm run typecheck`、`npm test`、`npm run licenses` 在本機都通過
-- [ ] 鎖定譯名含 `keep_source` 被遮蔽的字，譯文寫佔位符就通過；緊貼佔位符多打一份被遮蔽的字，記 `placeholder_mismatch` 並重送
-- [ ] 譯文別處多打一次被遮蔽的字（不相鄰），記 `placeholder_mismatch` 並重送；原文本來就看得到的同一個字不算多打
-- [ ] 骰子在鎖定譯名裡、譯文寫佔位符就通過（ADR-0133 Open Questions 第 2 項）
-- [ ] 跟遮蔽衝突的卡不重送，譯名不在時只記一筆 `term_missing`（`report`）
-- [ ] 人工譯文寫出完整的鎖定譯名時不報 `term_missing`
-- [ ] 既有的 `hitTerms` 與翻譯記憶的鍵的測試不改就通過
-- [ ] 用重播原型在兩本書的複本上重驗，結果跟問題檔一樣：ORC 9 個 `DONE` 轉不通過、18 個 `FAILED_QA` 轉通過；book1 3 個、5 個
-- [ ] ADR-0148 寫好，白皮書 §9.1 有索引列，ADR-0133 Open Questions 第 2 項打勾，CHANGELOG `## 尚未標記` 有一條
-- [ ] `specs`、`test` 在 CI 第一次跑就通過，Windows 與 Ubuntu 都過，沒有靠重跑
-- [ ] `mutation-lines` 跑過改到的 `src/core/verify.ts` 行，存活的變異補上測試或說明
-- [ ] `npx --no-install @spec-family/spec-harness audit` 沒有錯誤
+- [x] `npm run spec`、`npm run typecheck`、`npm test`、`npm run licenses` 在本機都通過
+- [x] 鎖定譯名含 `keep_source` 被遮蔽的字，譯文寫佔位符就通過；緊貼佔位符多打一份被遮蔽的字，記 `placeholder_mismatch` 並重送
+- [x] 譯文別處多打一次被遮蔽的字（不相鄰），記 `placeholder_mismatch` 並重送；原文本來就看得到的同一個字不算多打
+- [x] 骰子在鎖定譯名裡、譯文寫佔位符就通過（ADR-0133 Open Questions 第 2 項）
+- [x] 跟遮蔽衝突的卡不重送，譯名不在時只記一筆 `term_missing`（`report`）
+- [x] 人工譯文寫出完整的鎖定譯名時不報 `term_missing`
+- [x] 既有的 `hitTerms` 與翻譯記憶的鍵的測試不改就通過
+- [x] 用重播原型在兩本書的複本上重驗，結果跟問題檔一樣：ORC 9 個 `DONE` 轉不通過、18 個 `FAILED_QA` 轉通過；book1 3 個、5 個
+- [x] ADR-0148 寫好，白皮書 §9.1 有索引列，ADR-0133 Open Questions 第 2 項打勾，CHANGELOG `## 尚未標記` 有一條
+- [x] `specs`、`test` 在 CI 第一次跑就通過，Windows 與 Ubuntu 都過，沒有靠重跑
+- [x] `mutation-lines` 跑過改到的 `src/core/verify.ts` 行，存活的變異補上測試或說明
+- [x] `npx --no-install @spec-family/spec-harness audit` 沒有錯誤
 
 ## The Defect, Measured
 
