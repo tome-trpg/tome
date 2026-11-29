@@ -869,6 +869,12 @@ describe('H-12: tome sync never writes to another block (ADR-0125)', () => {
     expect(alignFile(olds(...unique), fileOf(['salt', ...unique.slice(1)])).edits).toEqual([{ block_id: 'b0', markdown: 'salt' }]);
   });
 
+  it('takes nothing from a block of two paragraphs when only one of them is a piece of another changed block', () => {
+    const blocks = olds('salt salt reed 0a\n\nmarsh reed tide 0b', 'bridge bridge salt salt 1', 'salt salt lantern salt 2', 'warden salt salt warden 3');
+    const after = ['salt salt', 'marsh reed tide 0b edited', 'bridge bridge salt salt 1', 'lantern salt 2', 'warden salt salt warden 3'];
+    expect(alignFile(blocks, fileOf(after)).edits).toEqual([]);
+  });
+
   it('takes an edit next to a block that shares many words with it', () => {
     const unique = ['salt salt salt salt', 'salt tide ferry bridge', 'reed salt tide ferry gate bridge', 'salt salt salt salt', 'salt salt salt salt'].map((text, index) => `${text} ${index}`);
     const after = unique.map((text, index) => (index === 1 ? `${text} edited` : text));

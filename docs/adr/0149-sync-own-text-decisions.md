@@ -55,7 +55,7 @@ amends: [ADR-0125]
 ## 驗證
 
 <!-- @assert-count target="src/core/sync.ts" symbol="if (grams !== undefined && !split && !merged && !piece) continue;" expected="1" reason="第 1 項：片段也是一道回收前的防護" -->
-<!-- @assert-count target="src/core/sync.ts" symbol="!unchanged.has(index) && blocks[chunk.owner]?.markdown !== blocks[edit.owner]?.markdown && keyOf(chunk.text).includes(text)" expected="1" reason="第 1 項：只看別的區塊沒原封不動對上的舊段，不設長度下限" -->
+<!-- @assert-count target="src/core/sync.ts" symbol="!unchanged.has(index) && (blocks[chunk.owner] as OldBlock).markdown !== (blocks[edit.owner] as OldBlock).markdown && keyOf(chunk.text).includes(text)" expected="1" reason="第 1 項：只看別的區塊沒原封不動對上的舊段，不設長度下限" -->
 <!-- @assert-count target="tests/core/sync.test.ts" symbol="'a piece of a split block, found in the deleted one too, moved into its place'" expected="1" reason="第 3 項：seed 193537232 的反例固定成測試" -->
 
 ## 後果

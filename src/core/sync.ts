@@ -521,8 +521,8 @@ export function alignFile(blocks: readonly OldBlock[], text: string): FileAlignm
       // 新文字有一段整段原封不動在別的區塊沒原封不動對上的舊段裡：多半是那裡拆出來搬過來的片段，就算自己的
       // 舊文字也有這串字。Dice 偏向比較短的區塊，短的片段又不到上面兩項的下限，所以不設長度下限（ADR-0149）。
       const piece = edit.indices.some((fresh) => {
-        const text = keyOf(content[fresh]?.text ?? '');
-        return oldChunks.some((chunk, index) => !unchanged.has(index) && blocks[chunk.owner]?.markdown !== blocks[edit.owner]?.markdown && keyOf(chunk.text).includes(text));
+        const text = keyOf((content[fresh] as Chunk).text);
+        return oldChunks.some((chunk, index) => !unchanged.has(index) && (blocks[chunk.owner] as OldBlock).markdown !== (blocks[edit.owner] as OldBlock).markdown && keyOf(chunk.text).includes(text));
       });
       if (grams !== undefined && !split && !merged && !piece) continue;
       edits.splice(edits.indexOf(edit), 1);
