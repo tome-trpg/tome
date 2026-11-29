@@ -52,13 +52,13 @@ protectedFiles:
 
 ## Invariants
 
-- [ ] `npm run spec`、`npm run typecheck`、`npm test`、`npm run licenses` 在本機都通過
-- [ ] 50 張以內不顯示換頁；超過時第一頁 50 張、最後一頁是剩下的
-- [ ] 聚焦的卡在清單裡時看它那一頁；看不懂或超出範圍的頁數拉回第 1 頁或最後一頁
-- [ ] ADR-0147 記下修改前後在 ORC 複本上量的頁面大小
-- [ ] `specs`、`test` 在 CI 第一次跑就通過，Windows 與 Ubuntu 都過，沒有靠重跑
-- [ ] `mutation-lines` 跑過改到的 `src/` 行，存活的變異補上測試或說明
-- [ ] `npx --no-install @spec-family/spec-harness audit` 沒有錯誤
+- [x] `npm run spec`、`npm run typecheck`、`npm test`、`npm run licenses` 在本機都通過
+- [x] 50 張以內不顯示換頁；超過時第一頁 50 張、最後一頁是剩下的
+- [x] 聚焦的卡在清單裡時看它那一頁；看不懂或超出範圍的頁數拉回第 1 頁或最後一頁
+- [x] ADR-0147 記下修改前後在 ORC 複本上量的頁面大小
+- [x] `specs`、`test` 在 CI 第一次跑就通過，Windows 與 Ubuntu 都過，沒有靠重跑
+- [x] `mutation-lines` 跑過改到的 `src/` 行，存活的變異補上測試或說明
+- [x] `npx --no-install @spec-family/spec-harness audit` 沒有錯誤
 
 ## The Defect, Measured
 
