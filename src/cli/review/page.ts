@@ -39,8 +39,8 @@ export interface PageTexts {
   readonly card: { readonly count: string; readonly seen_in: string; readonly no_context: string };
   readonly origin: Readonly<Record<string, string>>;
   readonly decided_by: Readonly<Record<string, string>>;
-  readonly action: { readonly lock: string; readonly reject: string };
-  readonly done: { readonly lock: string; readonly reject: string };
+  readonly action: { readonly lock: string; readonly reject: string; readonly lock_page: string };
+  readonly done: { readonly lock: string; readonly reject: string; readonly lock_page: string; readonly lock_page_skipped: string };
   readonly renamed: string;
   readonly error: Readonly<Record<string, string>> & { readonly other: string };
   readonly empty: string;
@@ -290,6 +290,21 @@ function pager(model: PageModel, slice: PageSlice, texts: PageTexts): string {
   ].join('');
 }
 
+/**
+ * 待人審那一頁的「這一頁全部鎖定」（ADR-0147，修改 ADR-0138 第 8 項）。只送分頁與頁數，伺服器照它記憶體裡的
+ * 篩選重算這一頁有哪些卡，照每張存著的提議鎖定；頁面上改了沒按鎖定的欄位不算。
+ */
+function lockPage(model: PageModel, slice: PageSlice, texts: PageTexts): string {
+  if (model.tab !== 'review' || slice.cards.length === 0) return '';
+  return [
+    `<form class="bulk" method="post" action="${model.base}cards/lock-page">`,
+    '<input type="hidden" name="tab" value="review">',
+    `<input type="hidden" name="page" value="${slice.page}">`,
+    `<button type="submit">${escapeHtml(fill(texts.action.lock_page, { count: String(slice.cards.length) }))}</button>`,
+    '</form>',
+  ].join('');
+}
+
 export function renderPage(model: PageModel, texts: PageTexts): string {
   const all = model.cards[model.tab];
   const shown = visible(all, model.view);
@@ -298,6 +313,7 @@ export function renderPage(model: PageModel, texts: PageTexts): string {
   const notice = model.notice === null ? '' : `<p class="notice" role="status">${escapeHtml(model.notice)}</p>`;
   const list = shown.length === 0 ? `<p class="muted">${escapeHtml(texts.empty)}</p>` : slice.cards.map((card) => renderCard(card, model, texts)).join('');
   const pages = pager(model, slice, texts);
+  const bulk = lockPage(model, slice, texts);
   return [
     '<!doctype html>',
     '<html lang="zh-Hant-TW">',
@@ -310,8 +326,9 @@ export function renderPage(model: PageModel, texts: PageTexts): string {
     filters(model, texts),
     notice,
     `<p class="muted">${escapeHtml(fill(texts.filter.shown, { shown: String(shown.length), total: String(all.length) }))}</p>`,
-    // 只有一頁時不多出空行，頁面跟分頁之前一字不差。
+    // 只有一頁時不多出空行；不是待人審的分頁也沒有整頁鎖定。
     ...(pages === '' ? [] : [pages]),
+    ...(bulk === '' ? [] : [bulk]),
     `<main>${list}</main>`,
     ...(pages === '' ? [] : [pages]),
     '</body>',

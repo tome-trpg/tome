@@ -572,6 +572,35 @@ describe('tome glossary review --web (ADR-0138)', () => {
     }
   });
 
+  it('locks every card on the page as stored, skips one with no target, and keeps to the filter (ADR-0147)', async () => {
+    const lib = await book();
+    const web = await openWeb(lib);
+    try {
+      // 先只看 place：這一頁只有 Salt Marsh。
+      expect((await web.post('view', { tab: 'review', kind: 'place', q: '', proposal: 'all' })).status).toBe(303);
+      const placeOnly = await web.post('cards/lock-page', { tab: 'review', page: '1' });
+      expect(placeOnly.status).toBe(303);
+      expect(placeOnly.headers.location).toContain('done=lock_page&locked=1&skipped=0');
+      expect(card(lib.home, 'Salt Marsh')).toMatchObject({ status: 'locked', decided_by: 'human', target: '鹽沼', class: 'place' });
+      expect(card(lib.home, 'Grey Warden')).toMatchObject({ status: 'proposed' });
+      expect((await call(new URL(placeOnly.headers.location ?? '', web.url).toString())).body).toContain('已鎖定這一頁的 1 張。');
+
+      // 清掉篩選：Grey Warden 照存著的性別與代名詞鎖定，Harrow Gate 沒有譯名，留在待人審。
+      await web.post('view', { tab: 'review', clear: '1' });
+      const rest = await web.post('cards/lock-page', { tab: 'review', page: 'x' });
+      expect(rest.headers.location).toContain('page=1&done=lock_page&locked=1&skipped=1');
+      expect(card(lib.home, 'Grey Warden')).toMatchObject({ status: 'locked', decided_by: 'human', target: '灰色守望者' });
+      expect(card(lib.home, 'Harrow Gate')).toMatchObject({ status: 'failed' });
+      const after = await call(new URL(rest.headers.location ?? '', web.url).toString());
+      expect(after.body).toContain('已鎖定這一頁的 1 張；1 張沒有譯名或內容不合規定，留在待人審。');
+      expect(articles(after.body)).toBe(1);
+      // 已鎖定的分頁沒有整頁鎖定。
+      expect((await call(new URL('?tab=locked', web.url).toString())).body).not.toContain('cards/lock-page');
+    } finally {
+      await web.stop();
+    }
+  });
+
   it('filters by search, class and proposal, and never puts the search in the address', async () => {
     const lib = await book();
     const web = await openWeb(lib);

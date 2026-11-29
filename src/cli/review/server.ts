@@ -1,8 +1,8 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import type { ReviewDecision, ReviewSection, ReviewSession } from '../../core/glossary.ts';
+import type { ReviewCard, ReviewDecision, ReviewSection, ReviewSession } from '../../core/glossary.ts';
 import { STYLE, SCRIPT } from './assets.ts';
-import { ALL_CARDS, fill, renderPage, SECTION_ORDER, visible, type FormInput, type PageModel, type PageTexts, type ViewState } from './page.ts';
+import { ALL_CARDS, fill, pageOf, renderPage, SECTION_ORDER, visible, type FormInput, type PageModel, type PageTexts, type ViewState } from './page.ts';
 
 // 審定網頁的本機伺服器（ADR-0138，修改 ADR-0039 的斷言）。只聽 127.0.0.1、埠號由系統挑，每次啟動一個隨機權杖，
 // 放在網址的路徑裡；Host 不對、權杖不對的請求都擋下，寫入的請求還要 Origin 對。不開 CORS，不連外：
@@ -95,6 +95,21 @@ export function formInput(form: URLSearchParams): Readonly<Record<string, unknow
   };
 }
 
+/** 整頁鎖定時，每張卡照它存著的內容鎖定，跟人沒改任何欄位就按鎖定一樣（ADR-0147）。 */
+export function storedInput(card: ReviewCard): Readonly<Record<string, unknown>> {
+  return {
+    target: card.target ?? '',
+    class: card.class ?? '',
+    gender: card.gender ?? '',
+    pronoun: card.pronoun ?? '',
+    register: card.register ?? '',
+    keep_source: card.keep_source,
+    case_sensitive: card.case_sensitive,
+    whole_word: card.whole_word,
+    roles: card.roles,
+  };
+}
+
 function viewOf(form: URLSearchParams): ViewState {
   if (form.get('clear') !== null) return ALL_CARDS;
   const proposal = form.get('proposal');
@@ -171,8 +186,27 @@ export async function startReviewServer({ book, session, texts }: ReviewServerOp
     return redirectTo(base, { tab, done: action, id: String(id), ...(next === null ? {} : { focus: String(next) }), ...renamed });
   };
 
+  /**
+   * 「這一頁全部鎖定」：照記憶體裡的篩選重算待人審的這一頁，一張一張照存著的內容鎖定。沒有譯名或內容不合規定的
+   * 跳過，留在待人審。轉址回同一頁，剩下的卡會遞補上來。
+   */
+  const lockPage = async (base: string, form: URLSearchParams): Promise<LocalReply> => {
+    const slice = pageOf(visible(session.cards().review, view), Number(form.get('page')), null);
+    let locked = 0;
+    for (const card of slice.cards) {
+      const result = await serial(() => session.lock(card.id, storedInput(card)));
+      if (result.ok) locked += 1;
+    }
+    const skipped = slice.cards.length - locked;
+    return redirectTo(base, { tab: 'review', page: String(slice.page), done: 'lock_page', locked: String(locked), skipped: String(skipped) });
+  };
+
   const notice = (query: URLSearchParams): string | null => {
     const done = query.get('done');
+    if (done === 'lock_page') {
+      const params = { locked: query.get('locked') ?? '0', skipped: query.get('skipped') ?? '0' };
+      return fill(params.skipped === '0' ? texts.done.lock_page : texts.done.lock_page_skipped, params);
+    }
     const id = query.get('id') ?? '';
     if (done !== 'lock' && done !== 'reject') return null;
     const said = fill(texts.done[done], { id });
@@ -204,6 +238,7 @@ export async function startReviewServer({ book, session, texts }: ReviewServerOp
         view = viewOf(form);
         return redirectTo(base, { tab: sectionOf(form.get('tab')) });
       }
+      if (path === 'cards/lock-page') return lockPage(base, form);
       const decision = /^cards\/(\d{1,15})\/(lock|reject)$/.exec(path);
       if (decision === null) return null;
       return decide(base, Number(decision[1]), decision[2] as 'lock' | 'reject', form);

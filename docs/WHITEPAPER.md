@@ -1322,7 +1322,7 @@ M4 只有 Anthropic，所以這次比較 Anthropic 的模型，並涵蓋思考�
 | [ADR-0143](adr/0143-no-public-release.md) | 不公開發佈，改為維護者自用 | M4 |
 | [ADR-0144](adr/0144-xberg-engine-evaluation.md) | Xberg 解析引擎評估 | M4 |
 | [ADR-0145](adr/0145-public-repo-docs.md) | 公開 repo 的文件與聲明 | M4 |
-| [ADR-0147](adr/0147-review-page-paging.md) | 審定網頁分頁 | M4 |
+| [ADR-0147](adr/0147-review-page-paging.md) | 審定網頁分頁與整頁鎖定 | M4 |
 
 ---
 

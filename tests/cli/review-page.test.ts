@@ -211,6 +211,7 @@ describe('renderPage, word for word', () => {
       '<form class="filters" method="post" action="/t0ken/view"><input type="hidden" name="tab" value="review"><label class="field wide"><span>搜尋原文或譯名</span><input type="search" id="search" name="q" value="" autocomplete="off"></label><label class="field"><span>類別</span><select name="kind"><option value="" selected>全部類別</option><option value="-">沒有類別</option><option value="person">person</option><option value="place">place</option></select></label><label class="field"><span>提議</span><select name="proposal"><option value="all" selected>全部</option><option value="with">有提議</option><option value="without">沒有提議</option></select></label><button type="submit">篩選</button><button type="submit" name="clear" value="1" class="secondary">清除條件</button></form>',
       '<p class="notice" role="status">已鎖定 #1。</p>',
       '<p class="muted">顯示 2 筆，共 2 筆。</p>',
+      '<form class="bulk" method="post" action="/t0ken/cards/lock-page"><input type="hidden" name="tab" value="review"><input type="hidden" name="page" value="1"><button type="submit">這一頁全部鎖定（2 張）</button></form>',
       `<main>${first}${second}</main>`,
       ...TAIL,
     ].join('\n');
