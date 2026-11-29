@@ -43,7 +43,7 @@ ADR-0125 第 1 項把回合 031 拆出 040「人工譯文的檢查」：人工�
 ## 驗證
 
 <!-- @assert-count target="src/core/verify.ts" symbol="return problems.map((problem) => ({ ...problem, level: 'report' }));" expected="1" reason="第 1、3 項：人工譯文的問題全部只報告" -->
-<!-- @assert-count target="src/core/verify.ts" symbol="...textProblems(unit, visible(original), visible(segments), context)," expected="1" reason="第 2 項：模型的片段與人工譯文用同一套比文字的規則" -->
+<!-- @assert-count target="src/core/verify.ts" symbol="...textProblems(unit, source, translation, restored(segments, hidden), context)," expected="1" reason="第 2 項：模型的片段與人工譯文用同一套比文字的規則" -->
 <!-- @assert-count target="src/core/verify.ts" symbol="const human = checkHumans(store, context);" expected="1" reason="第 4 項：tome verify 查全部人工譯文" -->
 <!-- @assert-count target="src/core/sync.ts" symbol="const human = checkHumans(store, context, new Set(saved));" expected="1" reason="第 4 項：tome sync 查這次存的人工譯文" -->
 <!-- @assert-count target="src/core/human.ts" symbol="DELETE FROM issue" expected="0" comments="include" reason="第 4 項：套回人工譯文時不碰問題" -->

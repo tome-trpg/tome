@@ -41,7 +41,7 @@ protectedFiles:
 * 不修 Pass 0 `cleanCandidate` 去掉成對右括號的問題，不動已經鎖定的括號不成對的卡；記進 ADR-0148 的 Open Questions。
 * 不新增問題代碼、訊息或報告分類：多打沿用 `placeholder_mismatch`，衝突沿用 `term_missing`（層級 `report`）。
 * 不加鎖定時的衝突警告，不加只重送指定單位的 CLI 選項。
-* 不碰 050 要改的地方：CHANGELOG 的 0.1.0 一節、`package.json` 的版本、白皮書的目前階段、ADR-0146 的索引列。
+* 不碰 050 要改的地方：CHANGELOG 的 0.1.0 一節、`package.json` 的版本、白皮書的目前階段、050 收尾那份 ADR 的索引列。
 * 測試不放任何書的原文或譯文，ORC 也不放；全部用合成文字。
 * 不加相依。
 
