@@ -1,5 +1,5 @@
 ---
-status: active
+status: archived
 date: 2026-11-29
 type: defect
 wave: 58
@@ -27,7 +27,15 @@ protectedFiles:
   - schemas/**
   - systems/**
   - tools/**
+integrity: sha256-63c074d7a0359175d7c7cbddd35a4a8f6403393c31376cef76b5cc02fb28ed83
 ---
+
+<!-- spec-brief:banner -->
+> **Archived 2026-11-29.**
+> Merged in pull request [#111](https://github.com/tome-trpg/tome/pull/111).
+> Recorded at commit `57d46ef`: 8 files changed, +374 −12.
+> The body below describes the tree before execution and is not maintained.
+<!-- /spec-brief:banner -->
 
 # 057 — 鎖定譯名與遮蔽重疊時的驗證
 
