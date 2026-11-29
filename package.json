@@ -1,6 +1,6 @@
 {
   "name": "tome-trpg",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "TRPG Omnilingual Markdown Engine: translate TRPG books you own into Traditional Chinese.",
   "license": "Apache-2.0",

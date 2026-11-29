@@ -66,16 +66,36 @@ protectedFiles:
 
 ## Invariants
 
-- [ ] `npm run spec`、`npm run typecheck`、`npm test`、`npm run licenses` 在本機都通過
-- [ ] `npx --no-install @spec-family/spec-harness audit` 沒有超出範圍的檔案
+- [x] `npm run spec`、`npm run typecheck`、`npm test`、`npm run licenses` 在本機都通過
+- [x] `npx --no-install @spec-family/spec-harness audit` 沒有超出範圍的檔案
 - [ ] `specs`、`test` 在 CI 第一次跑就通過，沒有靠重跑
-- [ ] ADR、白皮書、CHANGELOG 與 PR 都不含書本文字與商業書的書名
-- [ ] `package.json` 仍是 `"private": true`
+- [x] ADR、白皮書、CHANGELOG 與 PR 都不含書本文字與商業書的書名
+- [x] `package.json` 仍是 `"private": true`
 
 ## Acceptance Criteria
 
-- [ ] 維護者照步驟跑完兩本書，數字寫進共用筆記 `m4-closeout-facts.md`
-- [ ] Q-1 的人工抽查做完，兩本各 20 個單位
-- [ ] ADR-0146 記下兩本書的數字、Q-1 到 Q-8 的判定與 M4 結束，以及 ADR-0130 到 ADR-0145 留下的 Open Questions 的分類；已經定案的在原 ADR 打勾
-- [ ] CHANGELOG 有 `## 0.1.0 - YYYY-MM-DD` 與摘要、上面一個空的 `## 尚未標記`；`package.json` 與 `package-lock.json` 的版本是 0.1.0，在同一個 commit
-- [ ] 白皮書的目前階段、附錄 B、§10 的量測紀錄與 ADR 索引更新
+- [x] 維護者照步驟跑完兩本書，數字寫進共用筆記 `m4-closeout-facts.md`
+- [x] Q-1 的人工抽查做完，兩本各 20 個單位（維護者目視，沒有逐項記錄，ADR-0146 第 6 項照實寫）
+- [x] ADR-0146 記下兩本書的數字、Q-1 到 Q-8 的判定與 M4 結束，以及 ADR-0129 到 ADR-0148 留下的 Open Questions 的分類；已經定案的在原 ADR 打勾
+- [x] CHANGELOG 有 `## 0.1.0 - YYYY-MM-DD` 與摘要、上面一個空的 `## 尚未標記`；`package.json` 與 `package-lock.json` 的版本是 0.1.0，在同一個 commit
+- [x] 白皮書的目前階段、附錄 B、§10 的量測紀錄與 ADR 索引更新
+
+## Measured
+
+2026-11-29（UTC+8），維護者的 Windows 筆電。
+
+**收尾的真實翻譯**：維護者照共用筆記 `m4-closeout-steps.md`，用自己的金鑰跑完兩本書：ORC 在 `2be5eb5`，book1 在 `f8a5383`（056 合併後）；057（ADR-0148）合併成 `2aa7cb5` 之後重驗、重送。執行 session 沒有呼叫 API。數字由執行 session 從唯讀複本算出，只印數字，量完刪掉複本，寫在共用筆記 `m4-closeout-facts.md` 與 ADR-0146。
+
+| | ORC 第 11 章 | book1 第 1–172 章 |
+| :--- | ---: | ---: |
+| 範圍內的單位 | 2,776 | 2,550 |
+| `FAILED_QA`（057 前 → 後） | 32 → 9 | 19 → 11 |
+| Q-6（一般流程） | −12.4% | −16.4% |
+| 校準倍數（輸入／輸出） | 1.142／1.109 | 1.050／0.994 |
+| 合計花費 | $0.9859 | $1.0938 |
+| 待人審／審定 | 399／網頁 42 張，其餘照提議一次鎖定 | 201／約 3 分鐘（分頁後） |
+| 解析 | 沿用（048 解析過） | 110 頁 8 分 33 秒 |
+
+**量測時找到的問題**：鎖定譯名跟 `keep_source` 的遮蔽重疊時，驗證器放行縮寫重複的譯文（ORC 9、book1 3 個單位）。照問題第 10 題停下，另開 057 修好（ADR-0148），重驗、重送後兩本都是 0。
+
+本機結果（`8978d38` 之上、這個回合的改動）：`npm run spec` 通過；`npm run typecheck` 通過；`npm test` 98 個測試檔通過、2 個跳過，2,541 個測試通過、7 個跳過；`npm run licenses` 305 個套件沒有違規。
