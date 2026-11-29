@@ -1324,6 +1324,7 @@ M4 只有 Anthropic，所以這次比較 Anthropic 的模型，並涵蓋思考�
 | [ADR-0145](adr/0145-public-repo-docs.md) | 公開 repo 的文件與聲明 | M4 |
 | [ADR-0147](adr/0147-review-page-paging.md) | 審定網頁分頁與整頁鎖定 | M4 |
 | [ADR-0148](adr/0148-restored-term-check.md) | 鎖定譯名比對還原遮蔽後的譯文 | M4 |
+| [ADR-0149](adr/0149-sync-own-text-decisions.md) | `tome sync` 不收別的區塊拆出來的片段 | M4 |
 
 ---
 
