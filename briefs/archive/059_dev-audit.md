@@ -1,5 +1,5 @@
 ---
-status: active
+status: archived
 date: 2026-12-13
 type: defect
 wave: 60
@@ -27,7 +27,15 @@ protectedFiles:
   - systems/**
   - tests/**
   - tools/**
+integrity: sha256-077c62e47b73470eabbccd3e326246d66b321508e8906d8a997cd8e54e751fc2
 ---
+
+<!-- spec-brief:banner -->
+> **Archived 2026-12-12.**
+> Merged in pull request [#122](https://github.com/tome-trpg/tome/pull/122).
+> Recorded at commit `a924ea1`: 8 files changed, +207 −66.
+> The body below describes the tree before execution and is not maintained.
+<!-- /spec-brief:banner -->
 
 # 059 — 開發相依的弱點修正
 
