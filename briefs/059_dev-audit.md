@@ -59,13 +59,13 @@ protectedFiles:
 
 ## Invariants
 
-- [ ] `npm audit --audit-level=moderate` 在本機通過，0 個弱點
-- [ ] `npm run spec`、`npm run typecheck`、`npm test`、`npm run licenses` 在本機都通過
-- [ ] `npm ls minimatch` 顯示 11.0.10，`npm ls cross-spawn` 顯示 7.1.2，鎖定檔裡其他套件的版本沒有變
-- [ ] ADR-0110 第 2 項的斷言改指新版本，並註明由 ADR-0150 修改
-- [ ] `AGENTS.md` 的內容和原本的 `CLAUDE.md` 逐字相同，`CLAUDE.md` 只有 `@AGENTS.md` 一行
-- [ ] `specs`、`test` 在 CI 第一次跑就通過，Windows 與 Ubuntu 都過，沒有靠重跑
-- [ ] `npx --no-install @spec-family/spec-harness audit` 沒有錯誤
+- [x] `npm audit --audit-level=moderate` 在本機通過，0 個弱點
+- [x] `npm run spec`、`npm run typecheck`、`npm test`、`npm run licenses` 在本機都通過
+- [x] `npm ls minimatch` 顯示 11.0.10，`npm ls cross-spawn` 顯示 7.1.2，鎖定檔裡其他套件的版本沒有變
+- [x] ADR-0110 第 2 項的斷言改指新版本，並註明由 ADR-0150 修改
+- [x] `AGENTS.md` 的內容和原本的 `CLAUDE.md` 逐字相同，`CLAUDE.md` 只有 `@AGENTS.md` 一行
+- [x] `specs`、`test` 在 CI 第一次跑就通過，Windows 與 Ubuntu 都過，沒有靠重跑
+- [x] `npx --no-install @spec-family/spec-harness audit` 沒有錯誤
 
 ## The Defect, Measured
 
