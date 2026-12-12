@@ -47,6 +47,7 @@ brief 020 要照 ADR-0063 與 ADR-0099 第 17、18 項加入 Stryker。`@stryker
      * `minimatch` 11 不在 Stryker 宣告的 `~10.2.4` 範圍內。
 
      兩者都只在開發與 CI 時執行，不進 npm 包，也不進主程式行程。
+   * 2026-12-13 由 ADR-0150 修改：GHSA-cf2h-pxjq-68xw 與 GHSA-c859-jr93-m5j4 影響到 11.0.7，覆寫改成 `minimatch` 11.0.10、`@isaacs/nonrecursive-glob-match` 1.1.0。
    * 拿掉的條件：Stryker 的新版本把 `minimatch` 的範圍改成包含修補版，或 `minimatch` 10.x 出了修補版時，就拿掉 `minimatch` 與 `@isaacs/nonrecursive-glob-match` 的覆寫。`typed-rest-client` 不再釘死有弱點的 `qs` 時，就拿掉 `qs` 的覆寫。
 3. 照 ADR-0099 第 17 項，`tools/check-licenses.ts` 的開發相依放行清單加上 BlueOak-1.0.0 與 CC-BY-4.0，主程式的白名單不變。
 
@@ -146,8 +147,8 @@ brief 020 要照 ADR-0063 與 ADR-0099 第 17、18 項加入 Stryker。`@stryker
 <!-- @assert-count target="package.json" regex="true" symbol="@stryker-mutator/vitest-runner.: .10\.1\.1" expected="1" comments="include" reason="第 1 項：vitest-runner 釘 10.1.1" -->
 <!-- @assert-absence target="package.json" symbol="typescript-checker" comments="include" reason="第 1 項：TypeScript 7 沒有它需要的 API" -->
 <!-- @assert-count target="package.json" regex="true" symbol=".qs.: .6\.16\.1" expected="1" comments="include" reason="第 2 項：qs 換成修補版" -->
-<!-- @assert-count target="package.json" regex="true" symbol=".\..: .11\.0\.1" expected="1" comments="include" reason="第 2 項：minimatch 換成修補版" -->
-<!-- @assert-count target="package.json" regex="true" symbol="@isaacs/nonrecursive-glob-match.: .1\.0\.1" expected="1" comments="include" reason="第 2 項：minimatch 的新相依釘在同一次修正的版本" -->
+<!-- @assert-count target="package.json" regex="true" symbol=".\..: .11\.0\.10" expected="1" comments="include" reason="第 2 項：minimatch 換成修補版（ADR-0150 改成 11.0.10）" -->
+<!-- @assert-count target="package.json" regex="true" symbol="@isaacs/nonrecursive-glob-match.: .1\.1\.0" expected="1" comments="include" reason="第 2 項：minimatch 的新相依釘在同一次修正的版本（ADR-0150 改成 1.1.0）" -->
 <!-- @assert-count target="tools/check-licenses.ts" symbol="new Set(['0BSD', 'BlueOak-1.0.0', 'CC-BY-4.0'])" expected="1" reason="第 3 項：開發相依多放行兩種授權" -->
 <!-- @assert-count target="stryker.config.mjs" symbol="tsconfigFile: 'stryker-skips-tsconfig-rewrite.json'" expected="1" comments="include" reason="第 5 項：跳過改寫 tsconfig" -->
 <!-- @assert-count target="stryker.config.mjs" symbol="pool: 'forks'" expected="1" comments="include" reason="第 5 項：跟 npm test 一樣用 forks" -->
