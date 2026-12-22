@@ -1,5 +1,5 @@
 ---
-status: active
+status: archived
 date: 2026-12-22
 type: feature
 wave: 61
@@ -30,7 +30,15 @@ protectedFiles:
   - src/**
   - systems/**
   - tools/**
+integrity: sha256-2c6b1c2cf84e0028c080d96e434c0debcf0b7189588d0305bbfad6201ed8cf18
 ---
+
+<!-- spec-brief:banner -->
+> **Archived 2026-12-22.**
+> Merged in pull request [#130](https://github.com/tome-trpg/tome/pull/130).
+> Recorded at commit `2c3c970`: 13 files changed, +351 −27.
+> The body below describes the tree before execution and is not maintained.
+<!-- /spec-brief:banner -->
 
 # 060 — 可選模型加入 Opus 5.6 與 Sonnet 5.6
 
