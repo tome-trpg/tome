@@ -90,6 +90,22 @@ describe('tome estimate (ADR-0103)', () => {
     expect(output.findings.find((item) => item.code === 'estimate.retention')?.params).toEqual({ retention: '30' });
   });
 
+  // Opus 5.6 也是 Covered Model，當主模型或後備都是 30 天；Sonnet 5.6 不是，照批次的 29 天（ADR-0151）。
+  it.each([
+    { main: 'claude-opus-5-6', fallback: null, days: 30 },
+    { main: MODEL, fallback: 'claude-opus-5-6', days: 30 },
+    { main: 'claude-sonnet-5-6', fallback: null, days: 29 },
+    { main: MODEL, fallback: 'claude-sonnet-5-6', days: 29 },
+  ])('keeps a batch $days days with $main and the fallback $fallback', async ({ main, fallback, days }) => {
+    const second = fallback === null ? '' : `fallback_model: ${fallback}\n`;
+    const lib = await library({ config: `translator_model: ${main}\n${second}pii: [Forged Buyer]\n` });
+    const { exit, output, text } = await estimate(lib);
+    expect(exit).toBe(0);
+    expect(output.data).toMatchObject({ mode: 'batch', model: main, retention_days: days });
+    expect(output.findings.find((item) => item.code === 'estimate.retention')?.params).toEqual({ retention: String(days) });
+    expect(text).toContain(`批次資料在供應商端最長保留 ${days} 天`);
+  });
+
   it('says nothing about retention when there is nothing to send', async () => {
     const lib = await library();
     await estimate(lib);
