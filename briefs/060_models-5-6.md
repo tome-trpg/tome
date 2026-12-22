@@ -59,23 +59,23 @@ protectedFiles:
 
 ## Invariants
 
-- [ ] `claude-opus-5-6` 的批次與即時價格、快取價格跟官方價目頁一致，`retention_days` 是 30
-- [ ] `claude-sonnet-5-6` 的價格跟官方價目頁一致；官方有沒有要求它保留 30 天，查證後照實登記
-- [ ] 兩個模型送出的思考參數只有 `output_config.effort: low`，沒有 `thinking`
-- [ ] Opus 5.6 當主模型、或當 `fallback_model` 時，批次估價的保留天數都是 30；沒有它時仍是 29
-- [ ] 原有五個模型的價格重新核對過；有變就照實改，沒變就在 ADR 寫明
-- [ ] ADR-0145 失效的斷言移到 ADR-0151，並註明由它修改
-- [ ] `npm run spec`、`npm run typecheck`、`npm test`、`npm run licenses` 在本機都通過
-- [ ] `specs`、`test` 在 CI 第一次跑就通過，Windows 與 Ubuntu 都過，沒有靠重跑
-- [ ] `npx --no-install @spec-family/spec-harness audit` 沒有錯誤
+- [x] `claude-opus-5-6` 的批次與即時價格、快取價格跟官方價目頁一致，`retention_days` 是 30
+- [x] `claude-sonnet-5-6` 的價格跟官方價目頁一致；官方有沒有要求它保留 30 天，查證後照實登記
+- [x] 兩個模型送出的思考參數只有 `output_config.effort: low`，沒有 `thinking`
+- [x] Opus 5.6 當主模型、或當 `fallback_model` 時，批次估價的保留天數都是 30；沒有它時仍是 29
+- [x] 原有五個模型的價格重新核對過；有變就照實改，沒變就在 ADR 寫明
+- [x] ADR-0145 失效的斷言移到 ADR-0151，並註明由它修改
+- [x] `npm run spec`、`npm run typecheck`、`npm test`、`npm run licenses` 在本機都通過
+- [x] `specs`、`test` 在 CI 第一次跑就通過，Windows 與 Ubuntu 都過，沒有靠重跑
+- [x] `npx --no-install @spec-family/spec-harness audit` 沒有錯誤
 
 ## Acceptance Criteria
 
-- [ ] `tome.yaml` 的 `translator_model` 與 `fallback_model` 都可以設成這兩個模型，估價、保留天數與 `tome provider list` 照官方資料顯示
-- [ ] `providers/anthropic.yaml` 的 `verified` 是查證日；原有五個模型都留著，順序與欄位不變
-- [ ] ADR-0151 寫下決定、價目表的來源與查證日、保留期的來源，成熟度照 ADR-0068 標；`src/core/llm.ts:219` 的缺口寫進 Open Questions
-- [ ] ADR-0139 與 ADR-0145 受影響的項目各加一行註明日期的修改說明
-- [ ] README 兩份、白皮書與 CHANGELOG 跟著改，沒有推薦這兩個模型，CHANGELOG 寫明已確認的估價要重新確認
+- [x] `tome.yaml` 的 `translator_model` 與 `fallback_model` 都可以設成這兩個模型，估價、保留天數與 `tome provider list` 照官方資料顯示
+- [x] `providers/anthropic.yaml` 的 `verified` 是查證日；原有五個模型都留著，順序與欄位不變
+- [x] ADR-0151 寫下決定、價目表的來源與查證日、保留期的來源，成熟度照 ADR-0068 標；`src/core/llm.ts:219` 的缺口寫進 Open Questions
+- [x] ADR-0139 與 ADR-0145 受影響的項目各加一行註明日期的修改說明
+- [x] README 兩份、白皮書與 CHANGELOG 跟著改，沒有推薦這兩個模型，CHANGELOG 寫明已確認的估價要重新確認
 
 ## 官方資料
 
