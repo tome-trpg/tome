@@ -33,6 +33,9 @@ describe('providers/anthropic.yaml', () => {
     ['claude-fable-5-1', 10, 50, 0.25, 5, 25],
     // 2026-11-14 讀官方的價目頁：批次價列在批次的表裡，快取命中是 0.025 倍（ADR-0139）。
     ['claude-fable-5-2', 8, 40, 0.2, 4, 20],
+    // 2026-12-22 讀官方的價目頁：分別跟 Opus 5.5、Sonnet 5.5 同價（ADR-0151）。
+    ['claude-opus-5-6', 4, 20, 0.2, 2, 10],
+    ['claude-sonnet-5-6', 2, 10, 0.1, 1, 5],
   ])('has the prices of the official page for %s', (id, input, output, read, batchIn, batchOut) => {
     expect(model(id).price).toMatchObject({
       input,
@@ -48,19 +51,20 @@ describe('providers/anthropic.yaml', () => {
     expect(validateProvider({ ...value, api_key: 'x' }).ok).toBe(false);
   });
 
-  // 2026-11-29 重新查證，價格都沒變（ADR-0145）。
-  it('was checked against the official page on 2026-11-29', () => {
-    expect(profile.verified).toBe('2026-11-29');
+  // 2026-12-22 重新查證，原有模型的價格都沒變（ADR-0151）。
+  it('was checked against the official page on 2026-12-22', () => {
+    expect(profile.verified).toBe('2026-12-22');
   });
 
-  // API 資料保留頁、批次頁與隱私中心，2026-11-29（ADR-0145）。
-  it('keeps a batch 29 days and a real-time request up to 30, and Fable 30 days in either mode', () => {
+  // API 資料保留頁、批次頁與隱私中心，2026-12-22（ADR-0151）。Covered Models 才有天數，Sonnet 5.6 不是。
+  it('keeps a batch 29 days and a real-time request up to 30, and the Covered Models 30 days in either mode', () => {
     expect(profile.retention_days).toBe(29);
     expect(profile.realtime_retention_days).toBe(30);
     const required = profile.models.filter((item) => item.retention_days !== undefined);
     expect(required.map(({ id, retention_days }) => [id, retention_days])).toEqual([
       ['claude-fable-5-1', 30],
       ['claude-fable-5-2', 30],
+      ['claude-opus-5-6', 30],
     ]);
   });
 });
@@ -111,6 +115,12 @@ describe('retentionDays (ADR-0145)', () => {
   it('takes the longest of every model the text may go to', () => {
     expect(retentionDays(profile, 'batch', [model('claude-sonnet-5-5'), model('claude-fable-5-1')])).toBe(30);
     expect(retentionDays(profile, 'batch', [model('claude-fable-5-1'), model('claude-sonnet-5-5')])).toBe(30);
+  });
+
+  it('keeps a batch of Opus 5.6 30 days, and one of Sonnet 5.6 29 (ADR-0151)', () => {
+    expect(retentionDays(profile, 'batch', [model('claude-opus-5-6')])).toBe(30);
+    expect(retentionDays(profile, 'batch', [model('claude-sonnet-5-6')])).toBe(29);
+    expect(retentionDays(profile, 'batch', [model('claude-sonnet-5-6'), model('claude-opus-5-6')])).toBe(30);
   });
 
   it('has no number for real-time mode when neither the provider nor the model gives one', () => {
@@ -197,10 +207,16 @@ describe('priceFor', () => {
   it('has one price for models with no such tier', () => {
     expect(priceFor(model('claude-opus-5-5'), 900_000).input).toBe(4);
     expect(priceFor(model('claude-fable-5-2'), 900_000).input).toBe(8);
+    expect(priceFor(model('claude-opus-5-6'), 900_000).input).toBe(4);
+    expect(priceFor(model('claude-sonnet-5-6'), 900_000).input).toBe(2);
   });
 
-  it('writes the cache writes of Fable 5.2 from the official table', () => {
-    expect(model('claude-fable-5-2').price).toMatchObject({ cache_write_5m: 10, cache_write_1h: 16 });
+  it.each([
+    ['claude-fable-5-2', 10, 16],
+    ['claude-opus-5-6', 5, 8],
+    ['claude-sonnet-5-6', 2.5, 4],
+  ])('writes the cache writes of %s from the official table', (id, fiveMinutes, oneHour) => {
+    expect(model(id).price).toMatchObject({ cache_write_5m: fiveMinutes, cache_write_1h: oneHour });
   });
 });
 
@@ -209,6 +225,13 @@ describe('thinkingParams (ADR-0037)', () => {
     expect(thinkingParams(model('claude-opus-5-5'))).toEqual({ output_config: { effort: 'low' } });
     expect(thinkingParams(model('claude-fable-5-1'))).toEqual({ output_config: { effort: 'low' } });
     expect(thinkingParams(model('claude-fable-5-2'))).toEqual({ output_config: { effort: 'low' } });
+    expect(thinkingParams(model('claude-opus-5-6'))).toEqual({ output_config: { effort: 'low' } });
+    expect(thinkingParams(model('claude-sonnet-5-6'))).toEqual({ output_config: { effort: 'low' } });
+  });
+
+  // 1.5 是提案，沒有在這兩個模型上量過（ADR-0103 第 5 項、ADR-0151 第 4 項）。
+  it.each(['claude-opus-5-6', 'claude-sonnet-5-6'])('counts half as much output again for the thinking of %s', (id) => {
+    expect(model(id).thinking.output_factor).toBe(1.5);
   });
 
   it('turns it off the way each model wants, and leaves effort alone', () => {

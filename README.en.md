@@ -70,7 +70,7 @@ TOME is intended only for books the user owns. Translations are for personal use
 
 ## Before you use TOME
 
-Please read the following before using TOME. The provider retention periods follow Anthropic's official documentation as checked on 2026-11-29. The provider may change them, so its policy at the time applies.
+Please read the following before using TOME. The provider retention periods follow Anthropic's official documentation as checked on 2026-12-22. The provider may change them, so its policy at the time applies.
 
 * **Ownership and terms**: Make sure you lawfully own the books you process, and follow your local law, the terms of your purchase, and the LLM provider's terms of use.
 * **Original text is sent**: When extracting proper nouns (Pass 0), TOME sends each candidate term with up to two sentences of the original text around it, and sends the table of contents and the opening text to produce the book summary. None of this text is masked. The main translation replaces only dice notation, page numbers, and terms kept in the original language with placeholders, and sends the rest of the text as it is.
@@ -79,7 +79,7 @@ Please read the following before using TOME. The provider retention periods foll
 * **Data retention at the provider**:
   * Batch mode: data is kept at the provider for up to 29 days. TOME calls the provider's delete function after collecting the results.
   * Real-time mode: data is kept at the provider for up to 30 days. TOME cannot delete data sent in real-time mode.
-  * Fable models: the provider requires 30-day retention, in both batch and real-time mode.
+  * Fable models and Opus 5.6: the provider requires 30-day retention, in both batch and real-time mode.
   * Content flagged by the provider's safety systems is kept for up to 2 years.
   * When prompt caching is on, the provider holds cache data for the system prompt in memory while the cache is valid (5 minutes or 1 hour). The system prompt contains the book summary.
 * **Spending limit and a dedicated key**: TOME stops when it reaches the budget limit. Also set a spending limit in the provider's console as a second safeguard, and create a dedicated API key for TOME.

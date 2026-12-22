@@ -84,16 +84,17 @@ describe('tome provider list (ADR-0106)', () => {
     }
   });
 
-  it('says right after each Fable model that the provider requires 30 days, and nothing for the others', async () => {
+  // Fable 與 Opus 5.6 是 Covered Models，Sonnet 5.6 不是（ADR-0151）。
+  it('says right after each Covered Model that the provider requires 30 days, and nothing for the others', async () => {
     const { output } = await list();
     const lines = messages(output);
-    for (const id of ['claude-fable-5-1', 'claude-fable-5-2']) {
+    for (const id of ['claude-fable-5-1', 'claude-fable-5-2', 'claude-opus-5-6']) {
       const line = `${id}：供應商要求這個模型的資料保留 30 天，批次與即時模式都適用。`;
       expect(lines).toContain(line);
       expect(lines[lines.indexOf(line) - 1]?.startsWith(`${id}：即時 `)).toBe(true);
     }
     const required = output.findings.filter(({ code }) => code === 'provider.model_retention').map(({ params }) => params['model']);
-    expect(required).toEqual(['claude-fable-5-1', 'claude-fable-5-2']);
+    expect(required).toEqual(['claude-fable-5-1', 'claude-fable-5-2', 'claude-opus-5-6']);
   });
 
   it('has one line for each model, in the order of the file', async () => {
@@ -338,12 +339,14 @@ describe('tome provider test (ADR-0103 item 6, ADR-0109 item 9)', () => {
       provider.models.set(fable ?? '', { ...of(fable), deprecated_at: '2026-11-01T00:00:00Z' });
     });
     expect(exit).toBe(0);
-    // 第五個是 Fable 5.2（ADR-0139），回覆照清單，照常是對過。
+    // 後面三個是 Fable 5.2（ADR-0139）、Opus 5.6 與 Sonnet 5.6（ADR-0151），回覆照清單，照常是對過。
     expect(codes(output)).toEqual([
       'provider.fallback_mismatch',
       'provider.no_batch',
       'provider.thinking_mismatch',
       'provider.deprecated',
+      'provider.tested',
+      'provider.tested',
       'provider.tested',
     ]);
     expect(output.findings.slice(0, 4).every(({ level }) => level === 'warn')).toBe(true);
@@ -366,7 +369,7 @@ describe('tome provider test (ADR-0103 item 6, ADR-0109 item 9)', () => {
     const { exit, output } = await tested((provider) => provider.models.set(opus ?? '', 404));
     expect(exit).toBe(0);
     expect(codes(output)[0]).toBe('provider.model_unavailable');
-    expect((output.data['models'] as { available: boolean }[]).map(({ available }) => available)).toEqual([false, true, true, true, true]);
+    expect((output.data['models'] as { available: boolean }[]).map(({ available }) => available)).toEqual([false, true, true, true, true, true, true]);
   });
 
   it('stops at a key the provider refused', async () => {

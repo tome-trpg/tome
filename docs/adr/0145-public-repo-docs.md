@@ -58,6 +58,7 @@ ADR-0143 決定 TOME 不發佈、改為維護者自用，repo 維持公開；第
    * 頂層 `verified` 改成 2026-11-29；價格沒變，各模型的 `effective` 不動。頁面沒有比 Fable 5.2 新的模型，Fable 5.1 也沒有標退役。
    * 白皮書附錄 A 的數字不變，只改查證日。
    * 供應商檔的雜湊在估價的指紋裡（ADR-0139），已確認的估價與 Pass 0 要重新確認；049 排在 050 之前。
+   * 2026-12-22 由 ADR-0151 第 2 項修改：重新查證，這五個模型的價格不變，`verified` 改成 2026-12-22，清單加上 Opus 5.6 與 Sonnet 5.6。這一項的斷言移到 ADR-0151。
 3. **保留期登記在 `tome-provider/1`，估價依模式與模型顯示。**
    * 供應商層加選填的 `realtime_retention_days`，Anthropic 填 30：隱私中心的「30 天內刪除」是上限，API 資料保留頁的「預設不保留」也在這個上限內。
    * 模型層加選填的 `retention_days`，Fable 5.1 與 5.2 填 30（Covered Models）。
@@ -66,6 +67,7 @@ ADR-0143 決定 TOME 不發佈、改為維護者自用，repo 維持公開；第
    * `tome provider list` 的第一行不再帶天數，下一行說批次與即時模式的天數；有 `retention_days` 的模型在價格那一行後面多一行。
    * `--json` 的 `retention_days`（估價、Pass 0）改為上面算出的天數，沒有登記時是 `null`；`tome provider list` 的資料加 `realtime_retention_days`（沒有時是 `null`）與模型的 `retention_days`（有才列）。
    * 修改 ADR-0132 第 1 項；它的 Open Question 勾掉。
+   * 2026-12-22 由 ADR-0151 第 3 項修改：Opus 5.6 也是 Covered Model，同樣填 30，Sonnet 5.6 不是。`retention_days` 的斷言移到 ADR-0151。
 4. **schema 從 `v0.1.0` 標籤起不再原地改。** 修改 ADR-0130 第 18 項：「0.1.0 發佈之後」改成「維護者推 `v0.1.0` 標籤之後」，要改就升 `/2` 並附遷移。維護者自己的工作區也跨版本，這條規矩照樣有用。8 個 schema 的狀態：
    * `tome-provider/1`：這個回合加了第 3 項的兩個選填欄位，是標籤前最後一次原地改。
    * `tome-book/1`、`tome-engine/1`、`tome-ir/1`、`tome-lang/1`、`tome-overrides/1`、`tome-pack/1`、`tome-probe/1`：沒有已決定、待做的改動，標籤後凍結。
@@ -95,9 +97,7 @@ ADR-0143 決定 TOME 不發佈、改為維護者自用，repo 維持公開；第
 
 ## 驗證
 
-<!-- @assert-count target="providers/anthropic.yaml" symbol="verified: 2026-11-29" expected="1" reason="第 2 項：查證日" -->
 <!-- @assert-count target="providers/anthropic.yaml" symbol="realtime_retention_days: 30" expected="1" reason="第 3 項：即時模式最長 30 天" -->
-<!-- @assert-count target="providers/anthropic.yaml" symbol="retention_days: 30" expected="3" reason="第 3 項：即時模式加上 Fable 5.1 與 5.2" -->
 <!-- @assert-count target="src/cli/messages/zh-TW.json" symbol="最多在供應商端保留" expected="0" reason="第 3 項：用「最長」加上但書（取代 ADR-0132 第 1 項的斷言）" -->
 <!-- @assert-count target="src/cli/messages/zh-TW.json" symbol="\"estimate.retention_realtime\":" expected="1" reason="第 3 項：沒有登記天數時那一句還在（ADR-0132 第 1 項的斷言移到這裡）" -->
 <!-- @assert-count target="src/cli/messages/zh-TW.json" symbol="\"estimate.retention_realtime_days\":" expected="1" reason="第 3 項：即時模式有天數時另一個代碼" -->
