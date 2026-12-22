@@ -880,12 +880,12 @@ describe('the fingerprint of the translation estimate', () => {
   }
 
   it('leaves out the chapter level, the locked cards and the calibration when there are none', async () => {
-    // 指紋含供應商檔的雜湊；ADR-0145 改了查證日與保留天數，這兩個值跟著換（程式沒改指紋的內容）。
-    expect(await fingerprint()).toBe('8c7761766c4bf2b4090c1f4a766c8dba167cc84d6a5913218d59bbdd9d63d50c');
+    // 指紋含供應商檔的雜湊；ADR-0151 改了查證日、加了兩個模型，這兩個值跟著換（程式沒改指紋的內容）。
+    expect(await fingerprint()).toBe('897e8c24959dc1617498464eceb429a7552d2c64b19fcef982ab801f9d1a8449');
   });
 
   it('takes in the chapter level, the locked cards and the calibration when there are', async () => {
-    expect(await fingerprint({ level: true, card: true, calibration: true })).toBe('a97c38b72fff22b6bf9041121baca5693568fd70490b22d23aaddcce2010fb18');
+    expect(await fingerprint({ level: true, card: true, calibration: true })).toBe('8056b01e30f54d1bcf746facd33ec2060477b15ebfb6a9618c1a1edcbcab7af3');
   });
 });
 
@@ -909,6 +909,15 @@ describe('retentionFinding (ADR-0145)', () => {
   it('counts the fallback model as well as the main one', () => {
     expect(planRetention('batch', { model: sonnet, fallback: fable, provider: loaded })).toBe(30);
     expect(planRetention('batch', { model: sonnet, fallback: sonnet, provider: loaded })).toBe(29);
+  });
+
+  it('gives a batch 30 days when Opus 5.6 is the main model or only the fallback, and 29 without it (ADR-0151)', () => {
+    const opus = findModel(loaded.profile, 'claude-opus-5-6');
+    const newSonnet = findModel(loaded.profile, 'claude-sonnet-5-6');
+    expect(planRetention('batch', { model: opus, fallback: null, provider: loaded })).toBe(30);
+    expect(planRetention('batch', { model: opus, fallback: sonnet, provider: loaded })).toBe(30);
+    expect(planRetention('batch', { model: sonnet, fallback: opus, provider: loaded })).toBe(30);
+    expect(planRetention('batch', { model: newSonnet, fallback: sonnet, provider: loaded })).toBe(29);
   });
 
   it('names no days for real-time mode when nothing gives a number', () => {

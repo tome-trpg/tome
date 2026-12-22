@@ -6,8 +6,8 @@ id: anthropic
 endpoint: https://api.anthropic.com
 
 # 讀官方價目頁的日子，滿 60 天會警告。頁面沒有生效日，所以 effective 也填這天（ADR-0103）。
-# 2026-11-29 重新查證，價格都沒變，各模型的 effective 不動（ADR-0145）。
-verified: 2026-11-29
+# 2026-12-22 重新查證，原有五個模型的價格都沒變，effective 不動（ADR-0151）。
+verified: 2026-12-22
 
 # Batch 結果在供應商端保留的天數，估價時顯示（DC-3）。
 retention_days: 29
@@ -125,6 +125,44 @@ models:
       batch_output: 20
     # Covered Model，同 Fable 5.1。
     retention_days: 30
+    thinking:
+      mode: none
+      effort: low
+      output_factor: 1.5
+    fallback:
+      server: true
+  # 2026-12-22 讀官方的價目頁、遷移指南與後備模型表（ADR-0151）：兩個 5.6 模型跟同級的 5.5 同價，
+  # 沒有長 prompt 的另一組價格。思考都關不掉，`disabled` 與 `between_tools` 回 400，effort 可以調。
+  # `output_factor` 照其他關不掉思考的模型填 1.5，是提案，沒有量過。
+  - id: claude-opus-5-6
+    effective: 2026-12-22
+    price:
+      input: 4
+      output: 20
+      cache_read: 0.20
+      cache_write_5m: 5
+      cache_write_1h: 8
+      batch_input: 2
+      batch_output: 10
+    # Covered Model：供應商要求保留 30 天，批次與即時都適用（API 資料保留頁，2026-12-22，ADR-0151）。
+    retention_days: 30
+    thinking:
+      mode: none
+      effort: low
+      output_factor: 1.5
+    fallback:
+      server: true
+  # 不是 Covered Model，所以沒有 `retention_days`（API 資料保留頁，2026-12-22，ADR-0151）。
+  - id: claude-sonnet-5-6
+    effective: 2026-12-22
+    price:
+      input: 2
+      output: 10
+      cache_read: 0.10
+      cache_write_5m: 2.5
+      cache_write_1h: 4
+      batch_input: 1
+      batch_output: 5
     thinking:
       mode: none
       effort: low
