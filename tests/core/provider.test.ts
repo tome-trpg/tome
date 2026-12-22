@@ -218,6 +218,12 @@ describe('priceFor', () => {
   ])('writes the cache writes of %s from the official table', (id, fiveMinutes, oneHour) => {
     expect(model(id).price).toMatchObject({ cache_write_5m: fiveMinutes, cache_write_1h: oneHour });
   });
+
+  // 假的供應商照這份檔案回答，抓不到這兩欄寫錯，所以在這裡寫死（ADR-0151）。
+  it.each(['claude-opus-5-6', 'claude-sonnet-5-6'])('records the start date and server fallback of %s', (id) => {
+    expect(model(id).effective).toBe('2026-12-22');
+    expect(model(id).fallback?.server).toBe(true);
+  });
 });
 
 describe('thinkingParams (ADR-0037)', () => {
